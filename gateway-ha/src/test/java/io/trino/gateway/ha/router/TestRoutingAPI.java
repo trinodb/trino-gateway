@@ -214,6 +214,37 @@ final class TestRoutingAPI
         }
     }
 
+    @Test
+    void testRoutingRulesApiWithFileStorage()
+            throws Exception
+    {
+        String path = "/gateway/routing-rules";
+        // Plain JSON, without the code, msg, and data structure of the web UI endpoints
+        JsonNode listed = send("GET", path, null, 200);
+        assertThat(listed.isArray()).isTrue();
+        assertThat(listed.findValuesAsString("name")).contains("airflow");
+
+        RoutingRule rule = new RoutingRule("rest-created", "", 5, List.of("result.put(\"routingGroup\", \"etl\")"), "false");
+        assertThat(send("POST", path, rule, 409).path("message").asText()).contains("requires rulesType DATABASE");
+        assertThat(send("PUT", path + "/airflow", rule, 409).path("message").asText()).contains("requires rulesType DATABASE");
+        assertThat(send("DELETE", path + "/airflow", null, 409).path("message").asText()).contains("requires rulesType DATABASE");
+        assertThat(send("GET", path, null, 200).findValuesAsString("name")).contains("airflow").doesNotContain("rest-created");
+    }
+
+    private JsonNode send(String method, String path, Object body, int expectedStatus)
+            throws Exception
+    {
+        RequestBody requestBody = body == null ? null : RequestBody.create(OBJECT_MAPPER.writeValueAsString(body), MediaType.parse("application/json; charset=utf-8"));
+        Request request = new Request.Builder()
+                .url("http://localhost:" + routerPort + path)
+                .method(method, requestBody)
+                .build();
+        try (Response response = httpClient.newCall(request).execute()) {
+            assertThat(response.code()).isEqualTo(expectedStatus);
+            return OBJECT_MAPPER.readTree(response.body().string());
+        }
+    }
+
     private JsonNode postJson(String path, Object body, int expectedStatus)
             throws Exception
     {
