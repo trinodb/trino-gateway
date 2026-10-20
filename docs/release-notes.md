@@ -2,6 +2,262 @@
 
 ## 2026
 
+### Trino Gateway 23 (14 Dec 2026) { id="23" }
+
+Artifacts:
+
+* [JAR file gateway-ha-23-jar-with-dependencies.jar](https://repo1.maven.org/maven2/io/trino/gateway/gateway-ha/23/gateway-ha-23-jar-with-dependencies.jar)
+* Container image `trinodb/trino-gateway:23`
+* Source code as
+  [tar.gz](https://github.com/trinodb/trino-gateway/archive/refs/tags/23.tar.gz)
+  or [zip](https://github.com/trinodb/trino-gateway/archive/refs/tags/23.zip)
+* [Trino Helm chart](https://trinodb.github.io/charts/) `trino/trino-gateway` version `1.23.0`
+
+Changes:
+
+**General**
+
+* Add support for
+  [rejecting requests instead of routing them to the default routing group](routing-rules.md)
+  with the `routing.unmatchedRequestFallbackEnabled` and
+  `routing.unavailableGroupFallbackEnabled` configuration properties.
+  ([#1319](https://github.com/trinodb/trino-gateway/issues/1319))
+* Add support for
+  [rejecting query submissions](routing-rules.md#reject-query-submissions) in
+  routing rules with the `rejectReason` result key.
+  ([#761](https://github.com/trinodb/trino-gateway/issues/761))
+* Add support for
+  [preserving query history records](installation.md#query-history-write-buffer)
+  while the database is unavailable, and writing them to the database when it
+  is available again, with the `writeBuffer.enabled` configuration property.
+  ([#794](https://github.com/trinodb/trino-gateway/pull/794))
+* Add support for
+  [routing requests for query IDs that are not in the query history](routing-logic.md#routing-based-on-query-identifier-default)
+  to the Trino cluster that runs the query.
+  ([#1460](https://github.com/trinodb/trino-gateway/issues/1460))
+* Add support for identifying the user of clients that use Trino OAuth2
+  refresh tokens, for [routing rules](routing-rules.md#trinorequestuser) and
+  the query history, with the
+  `requestAnalyzerConfig.oauthRefreshTokensSecretKey` configuration property.
+  ([#1402](https://github.com/trinodb/trino-gateway/issues/1402))
+* Add support for choosing the claim of the
+  [user info response](routing-rules.md#trinorequestuser) that identifies the
+  user for routing rules and the query history, instead of always using `sub`,
+  with the `requestAnalyzerConfig.oauthTokenInfoUserField` configuration
+  property.
+  ([#1342](https://github.com/trinodb/trino-gateway/pull/1342))
+* Add support for using the parameter values of `EXECUTE` and
+  `EXECUTE IMMEDIATE` statements in
+  [routing rules](routing-rules.md#trinoqueryproperties) with `getBoundBody()`,
+  and in the external routing service.
+  ([#1334](https://github.com/trinodb/trino-gateway/issues/1334))
+* Add support for checking the
+  [health of more than 20 Trino clusters](installation.md#health-checks-on-trino-clusters)
+  at the same time with the `monitor.threadPoolSize` configuration property.
+  ([#1405](https://github.com/trinodb/trino-gateway/pull/1405))
+* [:warning: Breaking change:](#breaking) Add the `unqualifiedNames` and
+  `boundBody` fields to the query properties that Trino Gateway sends to an
+  [external routing service](routing-rules.md). Update services that reject
+  unknown fields.
+  ([#1333](https://github.com/trinodb/trino-gateway/issues/1333))
+  ([#1334](https://github.com/trinodb/trino-gateway/issues/1334))
+* [:warning: Breaking change:](#breaking) Check the
+  [health of Trino clusters](installation.md#health-checks-on-trino-clusters)
+  only for active Trino clusters by default, and report deactivated Trino
+  clusters with the `UNKNOWN` status. Set the `monitor.checkInactiveBackends`
+  configuration property to `true` to also check deactivated Trino clusters.
+  ([#1404](https://github.com/trinodb/trino-gateway/pull/1404))
+* [:warning: Breaking change:](#breaking) Report Trino clusters with the
+  `UNKNOWN` status in the
+  [`UI_API` cluster monitor](installation.md#ui_api) when their web UI does not
+  use form authentication, such as `web-ui.authentication.type=fixed`. Such
+  clusters receive no queries. Use the `INFO_API` or `JDBC` cluster monitor for
+  them.
+  ([#1223](https://github.com/trinodb/trino-gateway/pull/1223))
+* Return HTTP 503 instead of HTTP 502 when a request fails because its Trino
+  cluster is deactivated, such as a cluster scaled down to zero.
+  ([#1156](https://github.com/trinodb/trino-gateway/pull/1156))
+* Reduce network traffic between Trino Gateway and Trino clusters by
+  requesting [compressed responses](installation.md#configure-http-compression)
+  from the Trino clusters. This can be deactivated by setting the
+  `proxy.http-client.gzip-compression.enabled` configuration property to
+  `false`.
+  ([#765](https://github.com/trinodb/trino-gateway/pull/765))
+* Improve performance of the query history page when filtering by user.
+  ([#1421](https://github.com/trinodb/trino-gateway/pull/1421))
+* Prevent routing to Trino clusters whose
+  [health check](installation.md#health-checks-on-trino-clusters) does not
+  complete within the monitor `taskDelay`, and prevent a slow health check from
+  delaying the status updates of other Trino clusters.
+  ([#1405](https://github.com/trinodb/trino-gateway/pull/1405))
+* Prevent requests from hanging when the
+  [user info endpoint](routing-rules.md#trinorequestuser) in
+  `requestAnalyzerConfig.oauthTokenInfoUrl` does not respond. Set the timeout
+  with the `requestAnalyzerConfig.oauthRequestTimeout` configuration property,
+  `5s` by default.
+  ([#1330](https://github.com/trinodb/trino-gateway/pull/1330))
+* Fix corruption of binary responses from Trino clusters, such as the segments
+  of the spooling protocol.
+  ([#1279](https://github.com/trinodb/trino-gateway/pull/1279))
+* Fix query submission failures when the query history cannot be written to
+  the database.
+  ([#1418](https://github.com/trinodb/trino-gateway/pull/1418))
+* Fix internal error when the default routing group has no healthy Trino
+  cluster. The request fails with HTTP 503 instead.
+  ([#1320](https://github.com/trinodb/trino-gateway/pull/1320))
+* Fix routing of requests for an existing query to an unrelated Trino cluster
+  when the Trino cluster of the query cannot be determined, such as when the
+  default routing group has no active Trino cluster. The request fails with
+  HTTP 404 instead.
+  ([#1226](https://github.com/trinodb/trino-gateway/pull/1226))
+* Fix internal error for `system.runtime.kill_query` calls when
+  `requestAnalyzerConfig.analyzeRequest` is `false`.
+  ([#1442](https://github.com/trinodb/trino-gateway/pull/1442))
+* Fix truncated responses when a response from a Trino cluster is larger than
+  the `proxyResponseConfiguration.responseSize` configuration property. The
+  request fails instead.
+  ([#1279](https://github.com/trinodb/trino-gateway/pull/1279))
+* Fix the `METRICS` cluster monitor for Trino 477 and later, which renamed the
+  metric for the number of active nodes.
+  ([#1155](https://github.com/trinodb/trino-gateway/issues/1155))
+* Fix the `UI_API` cluster monitor for Trino 483 and later, which changed the
+  login of the Trino web UI.
+  ([#1219](https://github.com/trinodb/trino-gateway/issues/1219))
+* Fix routing of `ALTER TABLE`, `ALTER VIEW`, and `ALTER MATERIALIZED VIEW`
+  statements that rename to a fully qualified name, or rename a materialized
+  view without a catalog.
+  ([#1389](https://github.com/trinodb/trino-gateway/pull/1389))
+* Fix failures of query parsing for routing rules when a query uses names that
+  cannot be qualified from the request headers. These names are available in
+  [routing rules](routing-rules.md#trinoqueryproperties) with
+  `getUnqualifiedNames()`, and in the external routing service.
+  ([#1333](https://github.com/trinodb/trino-gateway/issues/1333))
+* Fix incorrect tables in [routing rules](routing-rules.md#trinoqueryproperties)
+  for queries that use single-part table function names, such as
+  `exclude_columns`, which were qualified with the default catalog and schema,
+  such as `hive.default.exclude_columns`. These names are no longer reported.
+  ([#1333](https://github.com/trinodb/trino-gateway/issues/1333))
+* Fix duplicated headers sent to Trino clusters when the external routing
+  service returns a header with a different casing than the client request.
+  ([#1419](https://github.com/trinodb/trino-gateway/pull/1419))
+
+**Security**
+
+* [:warning: Breaking change:](#breaking) Add a
+  [session timeout for form authentication](security.md#formbasic-authentication),
+  which ends sessions 30 minutes after login by default. Set the
+  `sessionTimeout` configuration property to change the duration. Users must
+  log in again after the upgrade.
+  ([#717](https://github.com/trinodb/trino-gateway/issues/717))
+* Add support for EC keys in [JWT authentication](security.md#jwt-authentication)
+  and in OIDC ID token verification.
+  ([#1425](https://github.com/trinodb/trino-gateway/issues/1425))
+* Add support for accepting the user names and passwords of
+  [form authentication](security.md#formbasic-authentication) only through the
+  login form of the web UI, and not with HTTP Basic authentication, by setting
+  the `authentication.form.basicAuthEnabled` configuration property to `false`.
+  ([#1483](https://github.com/trinodb/trino-gateway/issues/1483))
+* [:warning: Breaking change:](#breaking) Reject requests with a body larger
+  than 4MB, such as very long generated SQL statements, with HTTP status 413.
+  Set the [maximum request size](installation.md#configure-the-maximum-request-size)
+  with the `proxyRequestConfiguration.requestSize` configuration property to
+  allow larger requests.
+  ([#1441](https://github.com/trinodb/trino-gateway/pull/1441))
+* [:warning: Breaking change:](#breaking) Require a user with the `ADMIN` or
+  `API` role for the [metrics and JMX endpoints](operation.md#monitoring) when
+  authentication is configured. The same applies to resources of custom modules
+  without a `@RolesAllowed` annotation.
+  ([#1450](https://github.com/trinodb/trino-gateway/pull/1450))
+* [:warning: Breaking change:](#breaking) Reject
+  [routing rules](routing-rules.md#configure-routing-rules-with-a-file) that use
+  reflection, class loading, `import` statements, or classes other than the
+  documented ones. All query submissions fail while the rules file contains
+  such a rule. Rewrite affected rules to use only the documented classes before
+  upgrading.
+  ([#1374](https://github.com/trinodb/trino-gateway/pull/1374))
+* [:warning: Breaking change:](#breaking) Reject web UI logins with
+  [OAuth authentication](security.md#oauthopenidconnect) when the ID token
+  comes from a different issuer than the one set in the `issuer` configuration
+  property, or is not issued for Trino Gateway. Without the `audiences`
+  configuration property, the audience of the ID token must contain the
+  `clientId`. Check that `issuer` matches the issuer of the identity provider
+  exactly.
+  ([#1449](https://github.com/trinodb/trino-gateway/pull/1449))
+* [:warning: Breaking change:](#breaking) Mark a Trino cluster as unhealthy or
+  unknown when it answers a
+  [health check](installation.md#health-checks-on-trino-clusters) with a
+  redirect, such as from HTTP to HTTPS, instead of checking the redirect target.
+  Set `proxyTo` to a URL that serves Trino without a redirect.
+  ([#1455](https://github.com/trinodb/trino-gateway/pull/1455))
+* Update the Java runtime in the Docker image to Amazon Corretto 25.0.5.1.2.
+  ([#1438](https://github.com/trinodb/trino-gateway/issues/1438))
+  ([CVE-2026-114938](https://www.cve.org/CVERecord?id=CVE-2026-114938))
+* Return HTTP 403 instead of HTTP 200 for failed logins to the web UI, and log
+  them.
+  ([#1453](https://github.com/trinodb/trino-gateway/pull/1453))
+* Return HTTP 403 instead of HTTP 200 when a user lacks the role for a request
+  to the web UI or the Trino Gateway API.
+  ([#1484](https://github.com/trinodb/trino-gateway/issues/1484))
+* Correct the [role authorization](security.md#authorization) examples, which
+  also matched roles that only contain the name, such as `ADMINISTRATORS` for
+  `ADMIN`. Check role configurations copied from the old examples.
+  ([#1458](https://github.com/trinodb/trino-gateway/pull/1458))
+* Reduce load on Trino clusters from requests for unknown queries.
+  ([#1442](https://github.com/trinodb/trino-gateway/pull/1442))
+* Prevent excessive memory usage from queries that are nested more than 1,000
+  levels deep. Trino Gateway skips the
+  [query analysis](routing-rules.md#configuration) of these queries.
+  ([#1441](https://github.com/trinodb/trino-gateway/pull/1441))
+* Prevent other websites from using the web UI login session of a user to send
+  requests to Trino Gateway.
+  ([#1377](https://github.com/trinodb/trino-gateway/pull/1377))
+* Prevent the web UI login session cookie from overriding the credentials in
+  the `Authorization` header of requests to the web UI and the Trino Gateway
+  API.
+  ([#1451](https://github.com/trinodb/trino-gateway/pull/1451))
+* Prevent sending headers listed in `excludeHeaders` to the
+  [external routing service](routing-rules.md#use-an-external-service-for-routing-rules)
+  when the client uses a different casing for the header name, such as
+  `authorization`.
+  ([#1419](https://github.com/trinodb/trino-gateway/pull/1419))
+* Prevent logging the values of headers that the external routing service
+  changes.
+  ([#1419](https://github.com/trinodb/trino-gateway/pull/1419))
+* Fix the web UI login session staying in the browser after a user logs out
+  with [OAuth authentication](security.md#oauthopenidconnect).
+  ([#1443](https://github.com/trinodb/trino-gateway/pull/1443))
+* Fix request failures when the `requestAnalyzerConfig.tokenUserField` claim
+  of a JWT bearer token is not a string, such as a number, and
+  `requestAnalyzerConfig.analyzeRequest` is set to `true`.
+  ([#1492](https://github.com/trinodb/trino-gateway/pull/1492))
+* Fix request failures when the `Authorization` header has a malformed Basic
+  scheme, such as one without credentials, and
+  `requestAnalyzerConfig.analyzeRequest` is set to `true`.
+  ([#1376](https://github.com/trinodb/trino-gateway/pull/1376))
+
+**UI**
+
+* [:warning: Breaking change:](#breaking) Link queries in the query history to
+  the [web UI of Trino 483 and later](installation.md#link-queries-to-the-trino-web-ui)
+  by default. Set the `uiConfiguration.queryLinkType` configuration property to
+  `QUERY_HTML` for Trino 482 and earlier.
+  ([#1331](https://github.com/trinodb/trino-gateway/issues/1331))
+  ([#1500](https://github.com/trinodb/trino-gateway/pull/1500))
+* Update the dashboard charts with a new color palette and move the legend
+  below the charts.
+  ([#1326](https://github.com/trinodb/trino-gateway/pull/1326))
+* Prevent the web UI from logging out users who lack the role for an action,
+  such as changing a Trino cluster without the `ADMIN` role. The web UI shows a
+  permission error instead.
+  ([#662](https://github.com/trinodb/trino-gateway/issues/662))
+* Fix error on the routing rules page when the rules engine is not in use.
+  ([#1328](https://github.com/trinodb/trino-gateway/issues/1328))
+
+More details and a list of all merged pull requests are [available in the milestone 23
+list](https://github.com/trinodb/trino-gateway/pulls?q=is%3Apr+milestone%3A23+is%3Aclosed)
+and the [GitHub release section for version
+23](https://github.com/trinodb/trino-gateway/releases/tag/23).
+
 ### Trino Gateway 22 (20 Oct 2026) { id="22" }
 
 Artifacts:
