@@ -15,6 +15,7 @@ package io.trino.gateway.ha.security;
 
 import com.auth0.jwt.JWT;
 import com.auth0.jwt.algorithms.Algorithm;
+import com.auth0.jwt.exceptions.IncorrectClaimException;
 import com.auth0.jwt.exceptions.JWTVerificationException;
 import com.auth0.jwt.exceptions.TokenExpiredException;
 import com.auth0.jwt.interfaces.DecodedJWT;
@@ -58,6 +59,15 @@ public final class LbTokenUtil
         }
         catch (TokenExpiredException exc) {
             log.debug("Token expired: %s", exc.getMessage());
+            return false;
+        }
+        catch (IncorrectClaimException exc) {
+            // Thrown only after the signature is verified, so a wrong issuer or audience points to a configuration problem
+            log.warn("Rejected token with %s %s, the configured issuer is %s and the accepted audiences are %s",
+                    exc.getClaimName(),
+                    exc.getClaimValue(),
+                    issuer,
+                    audiences.orElse(List.of()));
             return false;
         }
         catch (JWTVerificationException exc) {
