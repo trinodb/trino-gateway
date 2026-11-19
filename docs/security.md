@@ -289,6 +289,19 @@ authentication:
       - s3
 ```
 
+Set `issuer` to the issuer of the identity provider. Trino Gateway rejects ID
+tokens with a different issuer. The value must match the `iss` claim of the
+tokens exactly, including any trailing slash.
+
+Trino Gateway accepts only ID tokens with `clientId` in the `aud` claim, which
+OpenID Connect requires in every ID token. It rejects ID tokens that the
+identity provider issues for other applications. Set `audiences` to a list of
+accepted audiences to use instead of `clientId`.
+
+When Trino Gateway rejects an ID token with a valid signature because of its
+issuer or audience, it logs a warning with the value from the token and the
+configured values.
+
 Set the `privilegesField` to retrieve privileges from an OAuth claim.
 
 After an OAuth login, Trino Gateway hands the token to the web UI in the
