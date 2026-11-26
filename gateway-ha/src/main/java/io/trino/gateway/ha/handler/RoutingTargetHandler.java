@@ -82,7 +82,7 @@ public class RoutingTargetHandler
                 .or(() -> queryId.isPresent() ? queryId.map(routingManager::findBackendForQueryId) : getPreviousCluster(request));
         RoutingTargetResponse response = knownCluster
                 .map(cluster -> knownClusterResponse(cluster, request))
-                .orElseGet(() -> getRoutingTargetResponse(request));
+                .orElseGet(() -> resolveNonStickyRouting(queryId, request));
         logRewrite(response.routingDestination().clusterHost(), request);
         return response;
     }
@@ -105,6 +105,34 @@ public class RoutingTargetHandler
         return new RoutingTargetResponse(
                 new RoutingDestination(routingGroup, cluster, buildUriWithNewCluster(cluster, request), externalUrl),
                 request);
+    }
+
+    /// Resolves the routing target when no Trino cluster is known for the request.
+    ///
+    /// A request that carries a query ID targets an already submitted query rather than creating a
+    /// new one. [RoutingManager#findBackendForQueryId(String)] returns null when it cannot resolve a
+    /// Trino cluster for that ID, for example when the query is not in the query history and the
+    /// default routing group has no active Trino cluster to fall back to. Routing such a request as
+    /// a new query would send the poll to an unrelated Trino cluster or reject it as if it were a new
+    /// submission, so it gets a clean `404 Not Found` instead.
+    ///
+    /// [RoutingManager#findBackendForQueryId(String)] also returns null when the lookup itself
+    /// fails, for example on a query history database error. That failure is only logged there, so
+    /// the client gets the same 404.
+    ///
+    /// A `kill_query` statement carries the ID of another query in its body, but it is itself a new
+    /// statement submission. It keeps routing as a new query, so the Trino cluster returns a regular
+    /// Trino error when the ID is unknown.
+    private RoutingTargetResponse resolveNonStickyRouting(Optional<String> queryId, HttpServletRequest request)
+    {
+        if (queryId.isPresent() && !isStatementSubmission(request)) {
+            throw new WebApplicationException(
+                    Response.status(Response.Status.NOT_FOUND)
+                            .type(TEXT_PLAIN_TYPE)
+                            .entity("Could not find any backend for query id: " + queryId.get())
+                            .build());
+        }
+        return getRoutingTargetResponse(request);
     }
 
     private RoutingTargetResponse getRoutingTargetResponse(HttpServletRequest request)
