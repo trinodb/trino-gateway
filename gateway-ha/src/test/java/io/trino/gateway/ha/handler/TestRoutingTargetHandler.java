@@ -46,6 +46,7 @@ import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.quality.Strictness;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -177,6 +178,79 @@ class TestRoutingTargetHandler
         Mockito.reset(routingManager);
         when(routingManager.provideBackendConfiguration(any(), any())).thenReturn(new ProxyBackendConfiguration());
         config.getRoutingRules().getRulesExternalConfiguration().setPropagateErrors(false);
+    }
+
+    @Test
+    void testSpooledRequestRoutedByBackendParameterWithoutQueryHistory()
+    {
+        String backendUrl = "https://trino-b.example.com";
+        ProxyBackendConfiguration backend = new ProxyBackendConfiguration();
+        backend.setName("trino-b");
+        backend.setProxyTo(backendUrl);
+        when(routingManager.findBackendByName("trino-b")).thenReturn(Optional.of(backend));
+
+        HttpServletRequest spooledRequest = prepareSpooledMockRequest(
+                "queryId=20260828_100000_00001_abcde&spooledBackend=trino-b");
+
+        RoutingTargetResponse response = handler.resolveRouting(spooledRequest);
+        assertThat(response.routingDestination().clusterHost()).isEqualTo(backendUrl);
+        // Routing must not read the query history, where the query can be missing or expired
+        verify(routingManager, never()).findBackendForQueryId(any());
+        verify(routingManager, never()).findBackendConfiguration(any());
+    }
+
+    @Test
+    void testSpooledBackendParameterMustMatchConfiguredBackend()
+    {
+        when(routingManager.findBackendByName("unknown")).thenReturn(Optional.empty());
+        String queryId = "20260828_100000_00001_abcde";
+        when(routingManager.findBackendForQueryId(queryId)).thenReturn("https://trino-a.example.com");
+
+        HttpServletRequest spooledRequest = prepareSpooledMockRequest(
+                "queryId=" + queryId + "&spooledBackend=unknown");
+
+        // unknown backend parameter is ignored and routing falls back to the queryId lookup
+        RoutingTargetResponse response = handler.resolveRouting(spooledRequest);
+        assertThat(response.routingDestination().clusterHost()).isEqualTo("https://trino-a.example.com");
+    }
+
+    @Test
+    void testSpooledBackendParameterReadOnlyFromQueryString()
+    {
+        String queryId = "20260828_100000_00001_abcde";
+        when(routingManager.findBackendForQueryId(queryId)).thenReturn("https://trino-a.example.com");
+
+        // getParameter also returns parameters of a form-encoded body, which must not select the Trino cluster
+        HttpServletRequest spooledRequest = prepareSpooledMockRequest("queryId=" + queryId);
+        when(spooledRequest.getParameter("spooledBackend")).thenReturn("trino-b");
+
+        RoutingTargetResponse response = handler.resolveRouting(spooledRequest);
+        assertThat(response.routingDestination().clusterHost()).isEqualTo("https://trino-a.example.com");
+        verify(routingManager, never()).findBackendByName(any());
+    }
+
+    @Test
+    void testSpooledBackendLookupFailureFallsBackToQueryId()
+    {
+        when(routingManager.findBackendByName("trino-b")).thenThrow(new RuntimeException("Failed to load backends from database to cache"));
+        String queryId = "20260828_100000_00001_abcde";
+        when(routingManager.findBackendForQueryId(queryId)).thenReturn("https://trino-a.example.com");
+
+        HttpServletRequest spooledRequest = prepareSpooledMockRequest(
+                "queryId=" + queryId + "&spooledBackend=trino-b");
+
+        // A database failure must not fail the request, since the query ID still routes it
+        RoutingTargetResponse response = handler.resolveRouting(spooledRequest);
+        assertThat(response.routingDestination().clusterHost()).isEqualTo("https://trino-a.example.com");
+    }
+
+    private static HttpServletRequest prepareSpooledMockRequest(String queryString)
+    {
+        HttpServletRequest mockRequest = Mockito.mock(HttpServletRequest.class, Mockito.withSettings().strictness(Strictness.LENIENT));
+        when(mockRequest.getMethod()).thenReturn(HttpMethod.GET);
+        when(mockRequest.getRequestURI()).thenReturn("/v1/spooled/download/token1");
+        when(mockRequest.getQueryString()).thenReturn(queryString);
+        return mockRequest;
     }
 
     @Test

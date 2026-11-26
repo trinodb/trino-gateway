@@ -97,6 +97,26 @@ final class TestProxyRequestHandler
     private static final String HOP_BY_HOP_OPTION = "X-Hop-By-Hop";
     // zstd frame magic followed by byte sequences that are not valid UTF-8
     private static final byte[] BINARY_BODY = {(byte) 0x28, (byte) 0xB5, (byte) 0x2F, (byte) 0xFD, (byte) 0x00, (byte) 0xFF, (byte) 0x80, (byte) 0xC3, (byte) 0x28};
+    private static final String SPOOLED_QUERY_ID = "20260828_100000_00001_abcde";
+    private static final String SPOOLED_NEXT_URI_PATH = V1_STATEMENT_PATH + "/executing/" + SPOOLED_QUERY_ID + "/x/1";
+    private static final String SPOOLED_NEXT_URI_BODY =
+            """
+            {
+              "id": "%s",
+              "nextUri": "http://localhost/v1/statement/executing/%s/x/2",
+              "data": {
+                "encoding": "json+zstd",
+                "segments": [
+                  {
+                    "type": "spooled",
+                    "uri": "http://localhost/v1/spooled/download/token1",
+                    "ackUri": "http://localhost/v1/spooled/ack/token1",
+                    "metadata": {"rowOffset": 0, "rowsCount": 1, "segmentSize": 10}
+                  }
+                ]
+              }
+            }
+            """.formatted(SPOOLED_QUERY_ID, SPOOLED_QUERY_ID);
 
     private final String customPutEndpoint = "/v1/custom"; // this is enabled in test-config-template.yml
     private final String customBinaryEndpoint = "/v1/custom/binary";
@@ -132,6 +152,12 @@ final class TestProxyRequestHandler
                             .setHeader(CONNECTION, HOP_BY_HOP_OPTION)
                             .setHeader(HOP_BY_HOP_OPTION, "1")
                             .setBody(new Buffer().write(BINARY_BODY));
+                }
+
+                if (request.getMethod().equals("GET") && request.getPath().equals(SPOOLED_NEXT_URI_PATH)) {
+                    return new MockResponse().setResponseCode(200)
+                            .setHeader(CONTENT_TYPE, JSON_UTF_8)
+                            .setBody(SPOOLED_NEXT_URI_BODY);
                 }
 
                 if (request.getMethod().equals("HEAD") && request.getPath().equals(HEAD_ENDPOINT)) {
@@ -261,6 +287,26 @@ final class TestProxyRequestHandler
             assertThat(response.header(HOP_BY_HOP_OPTION)).isNull();
             assertThat(response.body()).isNotNull();
             assertThat(response.body().bytes()).isEqualTo(BINARY_BODY);
+        }
+    }
+
+    @Test
+    void testSpooledSegmentUrisRewrittenOnNextUriResponse()
+            throws Exception
+    {
+        // Segments mostly appear on the responses to the GET nextUri requests, not on the response to the initial POST.
+        // The query ID is unknown to the gateway, so the request is routed to the first active Trino cluster of the
+        // default routing group, which is the "custom" Trino cluster.
+        String url = "http://localhost:" + routerPort + SPOOLED_NEXT_URI_PATH;
+        Request request = new Request.Builder().url(url).get().build();
+        try (Response response = httpClient.newCall(request).execute()) {
+            assertThat(response.code()).isEqualTo(200);
+            assertThat(response.body()).isNotNull();
+            String body = response.body().string();
+            String parameters = "?queryId=" + SPOOLED_QUERY_ID + "&spooledBackend=custom\"";
+            assertThat(body).contains("http://localhost/v1/spooled/download/token1" + parameters);
+            assertThat(body).contains("http://localhost/v1/spooled/ack/token1" + parameters);
+            assertThat(body).contains("http://localhost/v1/statement/executing/" + SPOOLED_QUERY_ID + "/x/2\"");
         }
     }
 
