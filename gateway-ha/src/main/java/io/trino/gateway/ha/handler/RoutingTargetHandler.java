@@ -116,9 +116,10 @@ public class RoutingTargetHandler
     /// a new query would send the poll to an unrelated Trino cluster or reject it as if it were a new
     /// submission, so it gets a clean `404 Not Found` instead.
     ///
-    /// [RoutingManager#findBackendForQueryId(String)] also returns null when the lookup itself
-    /// fails, for example on a query history database error. That failure is only logged there, so
-    /// the client gets the same 404.
+    /// [RoutingManager#findBackendForQueryId(String)] also returns null when the Trino clusters of
+    /// the default routing group cannot be loaded. That failure is only logged there, so the client
+    /// gets the same 404. A failed query history lookup does not lead here, since the routing
+    /// manager then uses the coordinator ID or the default routing group.
     ///
     /// A `kill_query` statement carries the ID of another query in its body, but it is itself a new
     /// statement submission. It keeps routing as a new query, so the Trino cluster returns a regular

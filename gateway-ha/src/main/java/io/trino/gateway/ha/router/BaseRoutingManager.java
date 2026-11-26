@@ -45,6 +45,9 @@ public abstract class BaseRoutingManager
     private final boolean unavailableGroupFallbackEnabled;
     private final QueryHistoryManager queryHistoryManager;
     private final LoadingCache<String, String> queryIdBackendCache;
+    // `proxyTo` of each Trino cluster by the coordinator ID that the INFO_API health check reports
+    private final ConcurrentHashMap<String, String> coordinatorIdToProxyTo = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, String> clusterToCoordinatorId = new ConcurrentHashMap<>();
 
     public BaseRoutingManager(GatewayBackendManager gatewayBackendManager, QueryHistoryManager queryHistoryManager, RoutingConfiguration routingConfiguration)
     {
@@ -167,20 +170,29 @@ public abstract class BaseRoutingManager
         return url.toLowerCase(Locale.ROOT);
     }
 
-    /// Looks up the backend for the query ID in the cache, and on a cache miss in the query history.
-    /// Falls back to the first active backend of the default routing group.
+    /// Looks up the backend for the query ID in the cache, and on a cache miss in the query history
+    /// and by the coordinator ID. Falls back to the first active backend of the default routing group.
+    /// The fallback is not cached, so a later request for the same query ID still finds its Trino
+    /// cluster once the health check reports the coordinator ID, such as right after a restart.
     @Nullable
     @Override
     public String findBackendForQueryId(String queryId)
     {
-        String backendAddress = null;
         try {
-            backendAddress = queryIdBackendCache.get(queryId);
+            String backend = queryIdBackendCache.get(queryId);
+            if (backend != null) {
+                return backend;
+            }
+            log.debug("Unable to find backend mapping for [%s]. Using the first active backend of the default routing group", queryId);
+            return gatewayBackendManager.getActiveBackends(defaultRoutingGroup).stream()
+                    .findFirst()
+                    .map(ProxyBackendConfiguration::getProxyTo)
+                    .orElseThrow(() -> new IllegalStateException("No active backends available for default routing group: " + defaultRoutingGroup));
         }
         catch (RuntimeException e) {
             log.warn("Exception while loading queryId from cache %s", e.getLocalizedMessage());
+            return null;
         }
-        return backendAddress;
     }
 
     @Override
@@ -201,6 +213,10 @@ public abstract class BaseRoutingManager
     {
         log.info("Removing backend %s from health tracking", backendId);
         backendToStatus.remove(backendId);
+        String coordinatorId = clusterToCoordinatorId.remove(backendId);
+        if (coordinatorId != null) {
+            coordinatorIdToProxyTo.remove(coordinatorId);
+        }
     }
 
     @Override
@@ -208,22 +224,57 @@ public abstract class BaseRoutingManager
     {
         for (ClusterStats clusterStats : stats) {
             updateBackEndHealth(clusterStats.clusterId(), clusterStats.trinoStatus());
+            updateCoordinatorId(clusterStats);
         }
     }
 
+    private void updateCoordinatorId(ClusterStats clusterStats)
+    {
+        String coordinatorId = clusterStats.coordinatorId();
+        if (coordinatorId == null) {
+            return;
+        }
+        // The coordinator draws a new ID on every start, and queries do not survive a restart
+        String previousCoordinatorId = clusterToCoordinatorId.put(clusterStats.clusterId(), coordinatorId);
+        if (previousCoordinatorId != null && !previousCoordinatorId.equals(coordinatorId)) {
+            coordinatorIdToProxyTo.remove(previousCoordinatorId);
+        }
+        coordinatorIdToProxyTo.put(coordinatorId, clusterStats.proxyTo());
+    }
+
+    /// Returns `null` when neither the query history nor the coordinator ID knows the query, which
+    /// the cache does not store.
+    @Nullable
     @VisibleForTesting
     String findBackendForUnknownQueryId(String queryId)
     {
-        String backend;
-        backend = queryHistoryManager.getBackendForQueryId(queryId);
+        String backend = null;
+        try {
+            backend = queryHistoryManager.getBackendForQueryId(queryId);
+        }
+        catch (RuntimeException e) {
+            // The coordinator ID is the fallback for an unavailable database
+            log.debug("Failed to look up query history for [%s], trying the coordinator ID: %s", queryId, e.toString());
+        }
         if (Strings.isNullOrEmpty(backend)) {
-            log.debug("Unable to find backend mapping for [%s]. Using the first active backend of the default routing group", queryId);
-            backend = gatewayBackendManager.getActiveBackends(defaultRoutingGroup).stream()
-                    .findFirst()
-                    .map(ProxyBackendConfiguration::getProxyTo)
-                    .orElseThrow(() -> new IllegalStateException("No active backends available for default routing group: " + defaultRoutingGroup));
+            return findProxyToForCoordinatorId(queryId).orElse(null);
         }
         return backend;
+    }
+
+    /// Finds the `proxyTo` of the Trino cluster that runs a query by the coordinator ID at the end of
+    /// the query ID. The map is filled by the `INFO_API` health check for Trino 477 and later, so it
+    /// is at most one monitor `taskDelay` old. The routing group and external URL come from the
+    /// configuration of the Trino cluster with that `proxyTo`, like for any other known query ID.
+    private Optional<String> findProxyToForCoordinatorId(String queryId)
+    {
+        int separator = queryId.lastIndexOf('_');
+        if (separator < 0) {
+            return Optional.empty();
+        }
+        Optional<String> proxyTo = Optional.ofNullable(coordinatorIdToProxyTo.get(queryId.substring(separator + 1)));
+        proxyTo.ifPresent(url -> log.debug("Routing query [%s] to Trino cluster [%s] by its coordinator ID", queryId, url));
+        return proxyTo;
     }
 
     private LoadingCache<String, String> buildCache(Function<String, String> loader)
