@@ -33,16 +33,20 @@ import jakarta.ws.rs.HttpMethod;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Response;
 
+import java.net.URLDecoder;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 
 import static com.google.common.base.Strings.isNullOrEmpty;
+import static io.trino.gateway.ha.handler.HttpUtils.SPOOLED_BACKEND_PARAMETER;
 import static io.trino.gateway.ha.handler.HttpUtils.TRINO_REQUEST_USER;
 import static io.trino.gateway.ha.handler.HttpUtils.USER_HEADER;
+import static io.trino.gateway.ha.handler.HttpUtils.V1_SPOOLED_PATH;
 import static io.trino.gateway.ha.handler.ProxyUtils.buildUriWithNewCluster;
 import static io.trino.gateway.ha.handler.ProxyUtils.extractQueryIdIfPresent;
 import static jakarta.ws.rs.core.MediaType.TEXT_PLAIN_TYPE;
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Objects.requireNonNull;
 
 public class RoutingTargetHandler
@@ -79,6 +83,9 @@ public class RoutingTargetHandler
         Optional<String> queryId = extractQueryIdIfPresent(request, statementPaths);
         // OAuth2 token-exchange pinning comes first, since its redirects can carry a query ID in a parameter
         Optional<String> knownCluster = (oauth2RoutingEnabled ? getOAuth2StickyBackend(request) : Optional.<String>empty())
+                // Segment URIs also carry the query ID, but the Trino cluster named in them is used
+                // first, so segment requests do not read the query history
+                .or(() -> getValidatedSpooledBackend(request))
                 .or(() -> queryId.isPresent() ? queryId.map(routingManager::findBackendForQueryId) : getPreviousCluster(request));
         RoutingTargetResponse response = knownCluster
                 .map(cluster -> knownClusterResponse(cluster, request))
@@ -205,6 +212,52 @@ public class RoutingTargetHandler
                     .toList();
             if (!cookies.isEmpty()) {
                 return Optional.of(cookies.getFirst().getBackend());
+            }
+        }
+        return Optional.empty();
+    }
+
+    /// The Trino cluster named in the `spooledBackend` parameter of a `/v1/spooled` request. The
+    /// gateway adds the parameter to the segment URIs in `ProxyRequestHandler.rewriteSpooledSegmentUris`.
+    /// Only a configured Trino cluster is returned, so the parameter cannot route to an arbitrary
+    /// host. Deactivated Trino clusters are included, so result collection of a running query can
+    /// finish while a Trino cluster is drained. When the Trino clusters cannot be loaded, routing
+    /// falls back to the query ID that the segment URI also carries.
+    private Optional<String> getValidatedSpooledBackend(HttpServletRequest request)
+    {
+        if (request.getRequestURI() == null || !request.getRequestURI().startsWith(V1_SPOOLED_PATH + "/")) {
+            return Optional.empty();
+        }
+        Optional<String> backendName = queryParameter(request.getQueryString(), SPOOLED_BACKEND_PARAMETER);
+        try {
+            return backendName.flatMap(routingManager::findBackendByName)
+                    .map(ProxyBackendConfiguration::getProxyTo);
+        }
+        catch (RuntimeException e) {
+            // The Trino clusters can fail to load from the database. Routing then falls back to the query ID.
+            // The name comes from the client, so it is not logged. The reroute log line shows the encoded query string.
+            log.warn("Failed to look up the Trino cluster of a spooled segment request, routing falls back to the query ID: %s", e.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    /// Reads the parameter from the query string only, unlike [HttpServletRequest#getParameter],
+    /// which also reads the body of a form-encoded POST.
+    private static Optional<String> queryParameter(String queryString, String name)
+    {
+        if (isNullOrEmpty(queryString)) {
+            return Optional.empty();
+        }
+        for (String pair : queryString.split("&")) {
+            int separator = pair.indexOf('=');
+            if (separator > 0 && pair.substring(0, separator).equals(name)) {
+                try {
+                    String value = URLDecoder.decode(pair.substring(separator + 1), UTF_8);
+                    return value.isEmpty() ? Optional.empty() : Optional.of(value);
+                }
+                catch (IllegalArgumentException e) {
+                    return Optional.empty();
+                }
             }
         }
         return Optional.empty();
