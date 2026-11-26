@@ -116,6 +116,12 @@ public abstract class BaseRoutingManager
     }
 
     @Override
+    public Optional<ProxyBackendConfiguration> findBackendByName(String name)
+    {
+        return gatewayBackendManager.getBackendByName(name);
+    }
+
+    @Override
     public Optional<ProxyBackendConfiguration> findBackendConfiguration(String backendUrl)
     {
         List<ProxyBackendConfiguration> backends = gatewayBackendManager.getAllBackends();

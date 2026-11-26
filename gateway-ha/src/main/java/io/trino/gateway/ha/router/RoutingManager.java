@@ -82,6 +82,10 @@ public interface RoutingManager
     /// differ from the routing group of the original query.
     Optional<ProxyBackendConfiguration> findBackendConfiguration(String backendUrl);
 
+    /// Finds the configuration of the Trino cluster with the given name, whether it is active or
+    /// not. Throws when the Trino clusters cannot be loaded, so the caller decides how to fall back.
+    Optional<ProxyBackendConfiguration> findBackendByName(String name);
+
     /// Finds a configured backend matching `backendUrl` that is intentionally out of service: no
     /// matching backend is active, and no matching backend is healthy. Matching is by scheme and
     /// authority (host/port) only and is case-insensitive, like [#isBackendActive(String)].
