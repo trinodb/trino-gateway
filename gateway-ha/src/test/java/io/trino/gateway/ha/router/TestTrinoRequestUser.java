@@ -192,6 +192,23 @@ final class TestTrinoRequestUser
     }
 
     @Test
+    void testUserFromTrinoJweTokenBefore421()
+            throws Exception
+    {
+        // Trino 420 and earlier encrypt the token with A256KW and A256CBC-HS512
+        byte[] key = new byte[32];
+        new SecureRandom().nextBytes(key);
+
+        RequestAnalyzerConfig requestAnalyzerConfig = new RequestAnalyzerConfig();
+        requestAnalyzerConfig.setOauthRefreshTokensSecretKey(Base64.getEncoder().encodeToString(key));
+
+        String claims = "{\"email\":\"user@example.com\",\"aud\":[\"trino_client\"],\"iss\":\"Trino_coordinator\",\"access_token\":\"opaque\"}";
+        JWEHeader header = new JWEHeader(JWEAlgorithm.A256KW, EncryptionMethod.A256CBC_HS512);
+
+        assertThat(userFromBearerToken(requestAnalyzerConfig, trinoJwe(key, header, claims))).hasValue("user@example.com");
+    }
+
+    @Test
     void testTrinoJweTokenWithWrongKey()
             throws Exception
     {
@@ -221,12 +238,18 @@ final class TestTrinoRequestUser
     private static String trinoJwe(byte[] key, String claimsJson)
             throws Exception
     {
+        return trinoJwe(key, new JWEHeader(JWEAlgorithm.A256GCMKW, EncryptionMethod.A256GCM), claimsJson);
+    }
+
+    private static String trinoJwe(byte[] key, JWEHeader header, String claimsJson)
+            throws Exception
+    {
         ByteArrayOutputStream compressed = new ByteArrayOutputStream();
         try (ZstdOutputStream out = new ZstdOutputStream(compressed)) {
             out.write(claimsJson.getBytes(UTF_8));
         }
         String innerJwt = Base64URL.encode("{\"alg\":\"none\",\"zip\":\"ZSTD\"}") + "." + Base64URL.encode(compressed.toByteArray()) + ".";
-        JWEObject jwe = new JWEObject(new JWEHeader(JWEAlgorithm.A256GCMKW, EncryptionMethod.A256GCM), new Payload(innerJwt));
+        JWEObject jwe = new JWEObject(header, new Payload(innerJwt));
         jwe.encrypt(new AESEncrypter(new SecretKeySpec(key, "AES")));
         return jwe.serialize();
     }
