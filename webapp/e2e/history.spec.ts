@@ -18,7 +18,7 @@ test.describe('history', () => {
       row.getByRole('link', { name: '20260115_100000_00001_abcde' })
     ).toHaveAttribute(
       'href',
-      'https://trino-1.example.com/ui/query.html?20260115_100000_00001_abcde'
+      'https://trino-1.example.com/ui/#/queries/20260115_100000_00001_abcde'
     )
 
     expect(api.callsTo('/webapp/findQueryHistory')[0].body).toMatchObject({ page: 1, size: 15 })
@@ -44,5 +44,22 @@ test.describe('history', () => {
     await expect(dialog).toContainText('Query Text')
     await expect(dialog.locator('code')).toContainText('SELECT count(*) FROM tpch.tiny.nation')
     await expect(dialog.locator('button', { hasText: 'Copy to Clipboard' })).toBeVisible()
+  })
+})
+
+test.describe('history with the query link of Trino 482 and earlier', () => {
+  test.use({ mockOptions: { queryLinkType: 'QUERY_HTML' } })
+
+  test('links the queries to the query page of the previous Web UI', async ({ page }) => {
+    await login(page)
+    await page.getByRole('link', { name: 'History' }).click()
+
+    const row = page.getByRole('row').filter({ hasText: '20260115_100000_00001_abcde' })
+    await expect(
+      row.getByRole('link', { name: '20260115_100000_00001_abcde' })
+    ).toHaveAttribute(
+      'href',
+      'https://trino-1.example.com/ui/query.html?20260115_100000_00001_abcde'
+    )
   })
 })

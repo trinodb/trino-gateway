@@ -175,13 +175,13 @@ class TestHaGatewayConfiguration
     }
 
     @Test
-    void testQueryLinkTypeDefaultsToQueryHtml()
+    void testQueryLinkTypeDefaultsToHashRoute()
             throws Exception
     {
         ObjectMapper objectMapper = new ObjectMapper(new YAMLFactory());
 
         HaGatewayConfiguration withoutUiConfiguration = objectMapper.readValue("{}", HaGatewayConfiguration.class);
-        assertThat(withoutUiConfiguration.getUiConfiguration().getQueryLinkType()).isEqualTo(QueryLinkType.QUERY_HTML);
+        assertThat(withoutUiConfiguration.getUiConfiguration().getQueryLinkType()).isEqualTo(QueryLinkType.HASH_ROUTE);
 
         String yaml =
                 """
@@ -190,6 +190,6 @@ class TestHaGatewayConfiguration
                     - routing-rules
                 """;
         HaGatewayConfiguration withoutQueryLinkType = objectMapper.readValue(yaml, HaGatewayConfiguration.class);
-        assertThat(withoutQueryLinkType.getUiConfiguration().getQueryLinkType()).isEqualTo(QueryLinkType.QUERY_HTML);
+        assertThat(withoutQueryLinkType.getUiConfiguration().getQueryLinkType()).isEqualTo(QueryLinkType.HASH_ROUTE);
     }
 }

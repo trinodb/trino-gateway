@@ -20,7 +20,7 @@ import java.util.List;
 public class UIConfiguration
 {
     private List<String> disablePages;
-    private QueryLinkType queryLinkType = QueryLinkType.QUERY_HTML;
+    private QueryLinkType queryLinkType = QueryLinkType.HASH_ROUTE;
 
     @JsonProperty
     public List<String> getDisablePages()

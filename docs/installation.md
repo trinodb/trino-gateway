@@ -402,19 +402,20 @@ The following pages are available:
 ### Link queries to the Trino Web UI
 
 The query history page links each query to the Web UI of its backend. Trino 483
-replaced the Web UI, and the page the default link points to returns 404 there,
-even with `web-ui.legacy.enabled`. Set `queryLinkType` to match the Trino
-version of your clusters:
+replaced the Web UI, and the query page moved. By default, the links point to
+the query page of the current Web UI. If your clusters run Trino 482 or
+earlier, set `queryLinkType` to `QUERY_HTML`:
 
 ```yaml
 uiConfiguration:
-  queryLinkType: HASH_ROUTE
+  queryLinkType: QUERY_HTML
 ```
 
-- `QUERY_HTML` links to `/ui/query.html?<queryId>`, the query page of Trino 482
-  and earlier. This is the default.
 - `HASH_ROUTE` links to `/ui/#/queries/<queryId>`, the query page of the
-  default Web UI in Trino 483 and later.
+  default Web UI in Trino 483 and later. This is the default.
+- `QUERY_HTML` links to `/ui/query.html?<queryId>`, the query page of Trino 482
+  and earlier. On Trino 483 and later, this page returns 404, even with
+  `web-ui.legacy.enabled`.
 
 The setting applies to all backends. If your clusters run Trino releases on both
 sides of 483, links to one of the groups do not open the query.

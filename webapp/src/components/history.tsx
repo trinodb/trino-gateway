@@ -29,7 +29,7 @@ export function History() {
   const [modalVisible, setModalVisible] = useState(false);
   const [selectedText, setSelectedText] = useState<string>("");
   const [okText, setOkText] = useState("Copy to Clipboard");
-  const [queryLinkType, setQueryLinkType] = useState<QueryLinkType>("QUERY_HTML");
+  const [queryLinkType, setQueryLinkType] = useState<QueryLinkType>("HASH_ROUTE");
 
   useEffect(() => {
     backendsApi({})
