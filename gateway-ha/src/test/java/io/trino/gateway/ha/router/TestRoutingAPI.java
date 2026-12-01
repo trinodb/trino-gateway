@@ -171,6 +171,6 @@ final class TestRoutingAPI
 
         assertThat(response.code()).isEqualTo(200);
         assertThat(uiConfiguration.getDisablePages()).containsExactly("routing-rules");
-        assertThat(uiConfiguration.getQueryLinkType()).isEqualTo(QueryLinkType.HASH_ROUTE);
+        assertThat(uiConfiguration.getQueryLinkType()).isEqualTo(QueryLinkType.QUERY_HTML);
     }
 }

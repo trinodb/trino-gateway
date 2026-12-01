@@ -119,6 +119,7 @@ export interface MockOptions {
   user?: typeof adminUser
   loginTypes?: string[]
   disablePages?: string[]
+  queryLinkType?: string
   // Per path override, keyed by the API path such as '/webapp/getRoutingRules'.
   overrides?: Record<string, (route: Route) => Promise<void> | void>
 }
@@ -145,7 +146,10 @@ export class MockApi {
       '/login': { token: 'test-token' },
       '/logout': {},
       '/userinfo': user,
-      '/webapp/getUIConfiguration': { disablePages: this.options.disablePages ?? [] },
+      '/webapp/getUIConfiguration': {
+        disablePages: this.options.disablePages ?? [],
+        ...(this.options.queryLinkType ? { queryLinkType: this.options.queryLinkType } : {}),
+      },
       '/webapp/getDistribution': distribution,
       '/webapp/getAllBackends': backends,
       '/webapp/saveBackend': {},
