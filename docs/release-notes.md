@@ -17,14 +17,6 @@ Changes:
 
 **General**
 
-* Add support for configuring multiple
-  [authentication methods](security.md#authentication) as an ordered list with
-  fallback in the `authentication.defaultType` configuration property.
-  ([#1170](https://github.com/trinodb/trino-gateway/pull/1170))
-* Add support for [JWT authentication](security.md#jwt-authentication) with
-  bearer tokens in the `Authorization` header, including
-  [user mapping](security.md#user-mapping) of the token principal.
-  ([#449](https://github.com/trinodb/trino-gateway/issues/449))
 * Add support for
   [routing all requests of a Trino OAuth2 login](installation.md#configure-oauth2-token-exchange-routing)
   to the coordinator that started it with the `routing.oauth2RoutingEnabled`
@@ -38,20 +30,11 @@ Changes:
   `dataStore.maxPoolSize`, `dataStore.keepaliveTime`, and `dataStore.maxLifetime`
   configuration properties.
   ([#377](https://github.com/trinodb/trino-gateway/issues/377))
-* Add support for [granting default privileges](security.md#default-privileges)
-  to all authenticated users with the `authorization.enableDefaultPrivilege` and
-  `authorization.defaultPrivilege` configuration properties.
-  ([#1170](https://github.com/trinodb/trino-gateway/pull/1170))
 * Add support for
   [limiting the length of query text](installation.md#backend-database) stored
   in the query history with the
   `dataStore.queryHistoryMaxQueryTextLength` configuration property.
   ([#1311](https://github.com/trinodb/trino-gateway/issues/1311))
-* Add support for suppressing subordinate referrals when
-  [LDAP searches](security.md#authorization) start at the root of a Microsoft
-  Active Directory domain with the `ldapAdDomainScopeControl` configuration
-  property.
-  ([#1173](https://github.com/trinodb/trino-gateway/issues/1173))
 * Add support for `ALTER MATERIALIZED VIEW ... EXECUTE` statements in
   [routing rules based on query properties](routing-rules.md#trinoqueryproperties).
   ([#1340](https://github.com/trinodb/trino-gateway/pull/1340))
@@ -64,6 +47,26 @@ Changes:
 * Fix routing to the default routing group instead of the group selected by
   routing rules for prepared statements longer than 2048 characters.
   ([#1289](https://github.com/trinodb/trino-gateway/pull/1289))
+
+**Security**
+
+* Add support for configuring multiple
+  [authentication methods](security.md#authentication) as an ordered list with
+  fallback in the `authentication.defaultType` configuration property.
+  ([#1170](https://github.com/trinodb/trino-gateway/pull/1170))
+* Add support for [JWT authentication](security.md#jwt-authentication) with
+  bearer tokens in the `Authorization` header, including
+  [user mapping](security.md#user-mapping) of the token principal.
+  ([#449](https://github.com/trinodb/trino-gateway/issues/449))
+* Add support for [granting default privileges](security.md#default-privileges)
+  to all authenticated users with the `authorization.enableDefaultPrivilege` and
+  `authorization.defaultPrivilege` configuration properties.
+  ([#1170](https://github.com/trinodb/trino-gateway/pull/1170))
+* Add support for suppressing subordinate referrals when
+  [LDAP searches](security.md#authorization) start at the root of a Microsoft
+  Active Directory domain with the `ldapAdDomainScopeControl` configuration
+  property.
+  ([#1173](https://github.com/trinodb/trino-gateway/issues/1173))
 
 **UI**
 
@@ -98,18 +101,6 @@ Changes:
 
 **General**
 
-* Support direct LDAP bind without a user search.
-  ([#1205](https://github.com/trinodb/trino-gateway/pull/1205))
-* Add support for client certificate authentication with a JWT bridge that
-  forwards the mapped user identity to the backend clusters as a signed token.
-  ([#1022](https://github.com/trinodb/trino-gateway/pull/1022))
-* Add support for elliptic curve key pairs for JWT signing in addition to RSA
-  key pairs.
-  ([#1022](https://github.com/trinodb/trino-gateway/pull/1022))
-* [:warning: Breaking change:](#breaking) Rename the `selfSignKeyPair`
-  configuration properties `privateKeyRsa` and `publicKeyRsa` to `privateKey`
-  and `publicKey`.
-  ([#1022](https://github.com/trinodb/trino-gateway/pull/1022))
 * Fix parsing of SQL request bodies that omit the charset in the `Content-Type`
   header.
   ([#1164](https://github.com/trinodb/trino-gateway/issues/1164))
@@ -131,6 +122,21 @@ Changes:
   the HTTP listener is disabled. Remove the property from `serverConfig` in
   HTTPS-only deployments.
   ([#1162](https://github.com/trinodb/trino-gateway/pull/1162))
+
+**Security**
+
+* Support direct LDAP bind without a user search.
+  ([#1205](https://github.com/trinodb/trino-gateway/pull/1205))
+* Add support for client certificate authentication with a JWT bridge that
+  forwards the mapped user identity to the backend clusters as a signed token.
+  ([#1022](https://github.com/trinodb/trino-gateway/pull/1022))
+* Add support for elliptic curve key pairs for JWT signing in addition to RSA
+  key pairs.
+  ([#1022](https://github.com/trinodb/trino-gateway/pull/1022))
+* [:warning: Breaking change:](#breaking) Rename the `selfSignKeyPair`
+  configuration properties `privateKeyRsa` and `publicKeyRsa` to `privateKey`
+  and `publicKey`.
+  ([#1022](https://github.com/trinodb/trino-gateway/pull/1022))
 
 More details and a list of all merged pull requests are [available in the
 milestone 21
@@ -155,11 +161,14 @@ Changes:
 
 * Fix runtime Jetty compression failures with the Docker image.
   ([#1094](https://github.com/trinodb/trino-gateway/pull/1094))
-* Improve security of the `/webapp/findQueryHistory` endpoint.
-  ([#991](https://github.com/trinodb/trino-gateway/issues/991))
 * Prevent silent routing mistakes for `SHOW BRANCHES`, `CREATE`/`DROP BRANCH`,
   `REFRESH VIEW`, and column `SET`/`DROP DEFAULT` statements.
   ([#1121](https://github.com/trinodb/trino-gateway/pull/1121))
+
+**Security**
+
+* Improve security of the `/webapp/findQueryHistory` endpoint.
+  ([#991](https://github.com/trinodb/trino-gateway/issues/991))
 
 More details and a list of all merged pull requests are [available in the
 milestone 20
