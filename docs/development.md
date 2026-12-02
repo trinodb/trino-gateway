@@ -256,7 +256,13 @@ notes and other details are available on GitHub](https://github.com/trinodb/trin
 A full release process consists a number of steps.
 
 1. Create a release notes pull request including the following changes:
-    - Add new release notes in `docs/release-notes.md`.
+    - Add new release notes in `docs/release-notes.md`. Group the entries in
+      the following sections, in this order, and omit a section without
+      entries:
+        - **General** for all changes that do not fit another section.
+        - **Security** for authentication, authorization, and other security
+          changes.
+        - **UI** for changes to the web UI.
     - Update `VERSION` in `docs/quickstart.md`. 
     
     See the [example pull request for Trino Gateway
