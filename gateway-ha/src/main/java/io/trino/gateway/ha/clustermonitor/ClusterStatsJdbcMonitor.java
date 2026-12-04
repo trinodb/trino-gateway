@@ -55,8 +55,8 @@ public class ClusterStatsJdbcMonitor
         properties.setProperty("user", backendStateConfiguration.getUsername());
         properties.setProperty("password", backendStateConfiguration.getPassword());
         properties.setProperty("SSL", String.valueOf(backendStateConfiguration.getSsl()));
-        // explicitPrepare is a valid property for Trino versions >= 431. To avoid compatibility
-        // issues with versions < 431, this property is left unset when explicitPrepare=true, which is the default
+        // explicitPrepare defaults to false, so prepared statements run as a single query.
+        // The JDBC driver defaults to true, so the property is left unset when explicitPrepare=true
         if (!monitorConfiguration.isExplicitPrepare()) {
             properties.setProperty("explicitPrepare", "false");
         }
