@@ -11,6 +11,7 @@
     "check": "pnpm run typecheck && pnpm run lint",
     "preview": "vite preview",
     "test": "playwright test",
+    "test:unit": "vitest run",
     "sync:check": "node scripts/check-webui-sync.mjs"
   },
   "dependencies": {
@@ -31,6 +32,9 @@
   "devDependencies": {
     "@eslint/js": "9.39.5",
     "@playwright/test": "1.65.1",
+    "@testing-library/dom": "10.4.2",
+    "@testing-library/react": "16.3.3",
+    "@testing-library/user-event": "14.6.13",
     "@types/js-cookie": "3.0.6",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
@@ -41,8 +45,10 @@
     "eslint-plugin-react-hooks": "5.2.0",
     "eslint-plugin-react-refresh": "0.5.8",
     "globals": "16.5.0",
+    "jsdom": "31.0.1",
     "typescript": "6.0.3",
     "vite": "7.3.8",
-    "vite-plugin-svgr": "5.2.0"
+    "vite-plugin-svgr": "5.2.0",
+    "vitest": "5.1.2"
   }
 }
