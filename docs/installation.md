@@ -174,10 +174,15 @@ their number is logged.
 
 ### Trino clusters
 
-The proxied Trino clusters behind the Trino Gateway must support the Trino JDBC
-driver and the Trino REST API for cluster and node health information.
-Typically, this means that Trino versions 354 and higher should work, however
-newer Trino versions are strongly recommended.
+Use the latest Trino release for the Trino clusters behind Trino Gateway. Each
+Trino Gateway release is tested with a recent Trino release, and its default
+configuration works with the latest Trino release at the time of the Trino
+Gateway release.
+
+The Trino clusters must support the Trino client protocol and the Trino REST API
+for cluster and node health information. Trino 354 and higher work, but some
+features need newer releases or different configuration. See
+[Trino version compatibility](#trino-version-compatibility).
 
 Trino-derived projects and platforms may work if the Trino JDBC driver and the
 REST API are supported. For example, Starburst Galaxy and Starburst Enterprise
@@ -220,6 +225,21 @@ routing:
 ```
 
 Find more information in [the related Trino documentation](https://trino.io/docs/current/security/tls.html#use-a-load-balancer-to-terminate-tls-https).
+
+If users access the Trino Web UI through Trino Gateway, set the same
+`web-ui.shared-secret` on all clusters in a routing group:
+
+```properties
+web-ui.shared-secret=<the same high entropy string on all clusters>
+```
+
+Trino Gateway routes the requests of the Web UI to any cluster in the routing
+group, and the requests for a query to the cluster that runs it. Without a
+shared secret, the session cookie from the login is only valid on the cluster
+that issued it, and the other clusters reject requests with `401`. Pages
+such as the cluster overview show the data of the cluster that answers the
+request. Find more information in
+[the Trino Web UI properties](https://trino.io/docs/current/admin/properties-web-interface.html).
 
 ## Configuration
 
@@ -785,10 +805,10 @@ information. It is required for the query count based routing strategy. This is
 recommended over `UI_API` since it does not restrict the Web UI authentication
 method of backend clusters. 
 
-Trino Gateway uses `explicitPrepare=false` by default. This property was introduced
-in Trino 431, and uses a single query for prepared statements, instead of a 
-`PREPARE/EXECUTE` pair. If you are using the JDBC health check option with older 
-versions of Trino, set
+Trino Gateway uses `explicitPrepare=false` by default. With this setting,
+prepared statements run as a single `EXECUTE IMMEDIATE` query, instead of a
+`PREPARE` and `EXECUTE` pair. Trino 418 added `EXECUTE IMMEDIATE`. If you use
+the JDBC health check with Trino 417 or earlier, set
 ```yaml
 monitor:
    explicitPrepare: true
@@ -890,21 +910,31 @@ This option disables health checks.
 
 ### Trino version compatibility
 
-The monitor types depend on different Trino interfaces, and some of those
-interfaces changed in recent Trino releases. The following table summarizes
-which monitor types work against which Trino versions.
+Use the latest Trino release where possible. Some Trino Gateway features depend
+on Trino interfaces that changed between Trino releases, and the following
+sections list the differences.
 
-| Monitor type | Trino 476 and earlier | 477 to 479 | 480 to 482 | 483 and later |
-|---|---|---|---|---|
-| `INFO_API` | Yes | Yes | Yes | Yes |
-| `JDBC` | Yes | Yes | Yes | Yes |
-| `METRICS` | Yes | Yes | Yes | Yes |
-| `JMX` | Yes | No | No | No |
-| `UI_API` | Yes | Yes | Yes | Yes |
-| `NOOP` | Not applicable | Not applicable | Not applicable | Not applicable |
+#### Health checks
+
+The following table summarizes which monitor types work against which Trino
+versions.
+
+| Monitor type | Trino 406 and earlier | 407 to 417 | 418 to 476 | 477 to 479 | 480 to 482 | 483 and later |
+|---|---|---|---|---|---|---|
+| `INFO_API` | Yes | Yes | Yes | Yes | Yes | Yes |
+| `JDBC` | With `explicitPrepare: true` | With `explicitPrepare: true` | Yes | Yes | Yes | Yes |
+| `METRICS` | No | Yes | Yes | Yes | Yes | Yes |
+| `JMX` | Yes | Yes | Yes | No | No | No |
+| `UI_API` | Yes | Yes | Yes | Yes | Yes | Yes |
+| `NOOP` | Not applicable | Not applicable | Not applicable | Not applicable | Not applicable | Not applicable |
 
 The causes are:
 
+- Trino 407 added the OpenMetrics endpoint `/metrics` that the `METRICS`
+  monitor reads.
+- Trino 418 added `EXECUTE IMMEDIATE`, which the `JDBC` monitor uses by
+  default. The monitor needs `explicitPrepare: true` for Trino 417 and earlier,
+  as described in [JDBC](#jdbc).
 - Trino 477 renamed the active node count metric used by the `METRICS` monitor.
   The monitor accepts either name.
 - Trino 477 renamed the `DiscoveryNodeManager` MBean that the `JMX` monitor
@@ -914,10 +944,32 @@ The causes are:
   the login resource that the `UI_API` monitor uses. The monitor detects the
   login resource of each cluster.
 
-`INFO_API`, `JDBC`, `METRICS`, and `UI_API` work with clusters on any of these
-Trino versions in the same deployment. `INFO_API` and `JDBC` use stable, documented
-Trino interfaces. Note that the `QueryCountBasedRouter` requires either
-`METRICS` or `JDBC`.
+`INFO_API`, `JDBC`, `METRICS`, and `UI_API` work with clusters on any of the
+Trino versions they support in the same deployment. `INFO_API` and `JDBC` use
+stable, documented Trino interfaces. Note that the `QueryCountBasedRouter`
+requires either `METRICS` or `JDBC`.
 
 Monitor configuration applies to all backends, so a deployment with clusters on
 Trino 477 or later cannot use `JMX`.
+
+#### Query links in the web UI
+
+Trino 483 replaced the Web UI and moved its query page. By default, the query
+links point to the query page of Trino 483 and later. Set `queryLinkType` to
+`QUERY_HTML` for clusters on Trino 482 and earlier, as described in
+[Link queries to the Trino Web UI](#link-queries-to-the-trino-web-ui).
+
+#### User from OAuth 2.0 refresh tokens
+
+Trino 388 added OAuth 2.0 refresh tokens. The request analyzer reads the user
+from them with `oauthRefreshTokensSecretKey`, as described in the
+[routing rules documentation](routing-rules.md). Trino 421 changed how the
+tokens are encrypted, and Trino Gateway reads the tokens of Trino releases
+before and after that change.
+
+#### SQL parsing in the request analyzer
+
+The request analyzer parses SQL with the SQL parser of a recent Trino release.
+A query that the parser does not support is still proxied to the Trino cluster,
+but the query properties that routing rules use are not available for it, and
+`errorMessage()` returns the parser error.
