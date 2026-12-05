@@ -263,6 +263,9 @@ A full release process consists a number of steps.
         - **Security** for authentication, authorization, and other security
           changes.
         - **UI** for changes to the web UI.
+    - With the first release of a new year, move the releases of the previous
+      year to a separate page, as described in
+      [Release notes for a new year](#release-notes-for-a-new-year).
     - Update `VERSION` in `docs/quickstart.md`. 
     
     See the [example pull request for Trino Gateway
@@ -320,3 +323,21 @@ A full release process consists a number of steps.
 
 14. Go back to reviewing PRs, writing code, and get ready for another release
     preparation.
+
+### Release notes for a new year
+
+The release notes page `docs/release-notes.md` contains the releases of the
+current year. With the first release of a new year, move the releases of the
+previous year to their own page:
+
+1. Create `docs/release-notes-<year>.md` with the same title and introduction
+   as the existing pages for other years.
+2. Move the releases of that year to the new page, and change their headings
+   from `###` to `##`.
+3. Change the `(#breaking)` links in the moved entries to
+   `(release-notes.md#breaking)`.
+4. List the moved releases at the top of the **Older releases** section in
+   `docs/release-notes.md`, in the same format as the existing entries. The
+   `id` of each link keeps the anchor of the release, and the `moved` class
+   redirects to the new page, so that existing links continue to work.
+5. Start the `## <year>` section for the new year.
