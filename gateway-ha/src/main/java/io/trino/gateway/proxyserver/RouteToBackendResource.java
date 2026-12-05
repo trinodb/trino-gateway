@@ -33,11 +33,9 @@ import static io.trino.gateway.ha.handler.HttpUtils.V1_STATEMENT_PATH;
 import static io.trino.gateway.proxyserver.RouterPreMatchContainerRequestFilter.ROUTE_TO_BACKEND;
 import static java.util.Objects.requireNonNull;
 
-/**
- * Handles requests that need to be routed to a Trino backend.
- *
- * @see RouterPreMatchContainerRequestFilter
- */
+/// Handles requests that need to be routed to a Trino backend.
+///
+/// @see RouterPreMatchContainerRequestFilter
 @Path(ROUTE_TO_BACKEND)
 public class RouteToBackendResource
 {

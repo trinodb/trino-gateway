@@ -16,11 +16,9 @@ package io.trino.gateway.ha.domain.request;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
-/**
- * Query parameters for Distribution
- *
- * @param latestHour Latest statistics for multiple hours.
- */
+/// Query parameters for Distribution
+///
+/// @param latestHour Latest statistics for multiple hours.
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record QueryDistributionRequest(
         @JsonProperty("latestHour") Integer latestHour)

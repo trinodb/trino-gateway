@@ -143,12 +143,10 @@ public class JdbcConnectionManager
                 TimeUnit.MINUTES);
     }
 
-    /**
-     * Deletes pins created before {@code cutoff} in batches of at most {@code batchSize} rows, so a
-     * backlog is not removed in one long transaction. Stops after {@code maxBatches} batches and leaves
-     * the rest for the next run, so the sweep does not hold the executor shared with the query history
-     * cleanup.
-     */
+    /// Deletes pins created before `cutoff` in batches of at most `batchSize` rows, so a
+    /// backlog is not removed in one long transaction. Stops after `maxBatches` batches and leaves
+    /// the rest for the next run, so the sweep does not hold the executor shared with the query history
+    /// cleanup.
     @VisibleForTesting
     int sweepOAuth2Pins(long cutoff, int batchSize, int maxBatches)
     {

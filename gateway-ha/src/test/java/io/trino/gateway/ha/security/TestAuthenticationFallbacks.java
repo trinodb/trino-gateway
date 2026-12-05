@@ -38,12 +38,10 @@ import java.util.Base64;
 import static io.trino.gateway.ha.util.TestcontainersUtils.createPostgreSqlContainer;
 import static org.assertj.core.api.Assertions.assertThat;
 
-/**
- * Verifies that {@code authentication.defaultType} supports an ordered list of
- * authentication methods: the UI is told about every configured method in order,
- * and requests that don't satisfy the first method (oauth) still authenticate
- * successfully via the next one (form/basic) in the chain.
- */
+/// Verifies that `authentication.defaultType` supports an ordered list of
+/// authentication methods: the UI is told about every configured method in order,
+/// and requests that don't satisfy the first method (oauth) still authenticate
+/// successfully via the next one (form/basic) in the chain.
 @Testcontainers
 @TestInstance(Lifecycle.PER_CLASS)
 final class TestAuthenticationFallbacks

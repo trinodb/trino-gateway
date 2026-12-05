@@ -84,12 +84,10 @@ public class AuthorizationConfiguration
         this.defaultPrivilege = defaultPrivilege;
     }
 
-    /**
-     * Whether the {@code defaultPrivilege} fallback is enabled. When {@code false} (the default),
-     * {@code defaultPrivilege} is ignored and any user who isn't a preset user or resolved via LDAP
-     * is denied. When {@code true}, such users fall back to {@code defaultPrivilege} — useful for
-     * SSO/OAuth users who aren't individually preset but should still get baseline access.
-     */
+    /// Whether the `defaultPrivilege` fallback is enabled. When `false` (the default),
+    /// `defaultPrivilege` is ignored and any user who isn't a preset user or resolved via LDAP
+    /// is denied. When `true`, such users fall back to `defaultPrivilege` — useful for
+    /// SSO/OAuth users who aren't individually preset but should still get baseline access.
     public boolean isEnableDefaultPrivilege()
     {
         return this.enableDefaultPrivilege;

@@ -13,9 +13,7 @@
  */
 package io.trino.gateway.ha.persistence;
 
-/**
- * Database type implied by a JDBC URL, shared by {@link FlywayMigration} and {@link JdbcConnectionManager}.
- */
+/// Database type implied by a JDBC URL, shared by [FlywayMigration] and [JdbcConnectionManager].
 enum JdbcUrlDialect
 {
     MYSQL, POSTGRESQL, ORACLE;

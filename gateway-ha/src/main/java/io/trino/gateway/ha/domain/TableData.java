@@ -25,14 +25,10 @@ public class TableData<T>
     @Serial
     private static final long serialVersionUID = 1L;
 
-    /**
-     * Total number of table data
-     */
+    /// Total number of table data
     private long total;
 
-    /**
-     * page data
-     */
+    /// page data
     private List<T> rows;
 
     public TableData(List<T> list, long total)

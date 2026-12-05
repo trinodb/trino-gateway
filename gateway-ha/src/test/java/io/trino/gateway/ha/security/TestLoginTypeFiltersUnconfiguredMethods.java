@@ -38,13 +38,11 @@ import java.util.Base64;
 import static io.trino.gateway.ha.util.TestcontainersUtils.createPostgreSqlContainer;
 import static org.assertj.core.api.Assertions.assertThat;
 
-/**
- * Verifies that an authentication type listed in {@code authentication.defaultType}
- * but without a matching configuration block (here {@code oauth}) is filtered out:
- * {@code /loginType} advertises only the usable method, so the UI never renders a
- * login button that would lead to a dead flow, and the remaining method still
- * authenticates requests.
- */
+/// Verifies that an authentication type listed in `authentication.defaultType`
+/// but without a matching configuration block (here `oauth`) is filtered out:
+/// `/loginType` advertises only the usable method, so the UI never renders a
+/// login button that would lead to a dead flow, and the remaining method still
+/// authenticates requests.
 @Testcontainers
 @TestInstance(Lifecycle.PER_CLASS)
 final class TestLoginTypeFiltersUnconfiguredMethods

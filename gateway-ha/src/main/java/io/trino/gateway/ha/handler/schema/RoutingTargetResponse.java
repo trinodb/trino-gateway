@@ -15,13 +15,11 @@ package io.trino.gateway.ha.handler.schema;
 
 import jakarta.servlet.http.HttpServletRequest;
 
-/**
- * Contains the complete result of the routing process including:
- * - routingDestination: Contains the routing group, cluster host, and target URI to route the request to
- * - modifiedRequest: The request with any headers set by the external routing service
- * or other routing selectors. The modifiedRequest might be a wrapper around the original
- * request with custom header handling.
- */
+/// Contains the complete result of the routing process including:
+/// - routingDestination: Contains the routing group, cluster host, and target URI to route the request to
+/// - modifiedRequest: The request with any headers set by the external routing service
+/// or other routing selectors. The modifiedRequest might be a wrapper around the original
+/// request with custom header handling.
 public record RoutingTargetResponse(
         RoutingDestination routingDestination,
         HttpServletRequest modifiedRequest) {}
