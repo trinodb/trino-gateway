@@ -13,9 +13,7 @@
  */
 package io.trino.gateway.ha.router;
 
-/**
- * Thrown when no healthy backend is available to serve a request's routing group.
- */
+/// Thrown when no healthy backend is available to serve a request's routing group.
 public class NoHealthyBackendException
         extends RuntimeException
 {

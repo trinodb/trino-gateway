@@ -32,9 +32,7 @@ import static java.util.Objects.requireNonNull;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.TestInstance.Lifecycle.PER_CLASS;
 
-/**
- * Runs {@link JdbcConnectionManager#sweepOAuth2Pins(long, int, int)} against a real database, since each dialect has its own delete-batch SQL.
- */
+/// Runs [sweepOAuth2Pins(long, int, int)][JdbcConnectionManager#sweepOAuth2Pins(long,int,int)] against a real database, since each dialect has its own delete-batch SQL.
 @TestInstance(PER_CLASS)
 public abstract class BaseTestOAuth2RoutingSweep
 {
@@ -146,10 +144,8 @@ public abstract class BaseTestOAuth2RoutingSweep
         return System.currentTimeMillis() - Duration.ofMinutes(1).toMillis();
     }
 
-    /**
-     * Returns a 64-char sha256 hex key, as stored in {@code pin_key} ({@code CHAR(64)}). A short literal
-     * is blank-padded on Oracle and then never matches a {@code VARCHAR2} bind variable on lookup.
-     */
+    /// Returns a 64-char sha256 hex key, as stored in `pin_key` (`CHAR(64)`). A short literal
+    /// is blank-padded on Oracle and then never matches a `VARCHAR2` bind variable on lookup.
     protected static String pinKey(String seed)
     {
         return Hashing.sha256().hashString(seed, StandardCharsets.UTF_8).toString();

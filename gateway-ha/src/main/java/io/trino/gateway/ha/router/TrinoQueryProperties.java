@@ -802,11 +802,9 @@ public class TrinoQueryProperties
         }
     }
 
-    /**
-     * Qualifies a table, table function, or procedure name with the default catalog and schema from the request
-     * headers. Returns empty when a needed default is not set, because Trino can still resolve the name with its server
-     * defaults, which Trino Gateway does not know.
-     */
+    /// Qualifies a table, table function, or procedure name with the default catalog and schema from the request
+    /// headers. Returns empty when a needed default is not set, because Trino can still resolve the name with its server
+    /// defaults, which Trino Gateway does not know.
     private Optional<QualifiedName> tryQualifyName(QualifiedName name)
             throws RequestParsingException
     {
@@ -819,9 +817,7 @@ public class TrinoQueryProperties
         };
     }
 
-    /**
-     * Collects table names, and keeps apart the names that cannot be qualified from the request defaults.
-     */
+    /// Collects table names, and keeps apart the names that cannot be qualified from the request defaults.
     private class Names
     {
         private final ImmutableSet.Builder<QualifiedName> tableBuilder;
@@ -838,10 +834,8 @@ public class TrinoQueryProperties
             tryQualifyName(name).ifPresentOrElse(tableBuilder::add, () -> addUnqualified(UNQUALIFIED_TABLE, name));
         }
 
-        /**
-         * Trino resolves a single-part table function name through the SQL path rather than the session catalog and
-         * schema, and Trino Gateway does not read the path, so only names with a schema part are recorded.
-         */
+        /// Trino resolves a single-part table function name through the SQL path rather than the session catalog and
+        /// schema, and Trino Gateway does not read the path, so only names with a schema part are recorded.
         private void addTableFunction(QualifiedName name)
                 throws RequestParsingException
         {
@@ -850,11 +844,9 @@ public class TrinoQueryProperties
             }
         }
 
-        /**
-         * Adds the source and the target of a table, view or materialized view rename. Like Trino's
-         * {@code MetadataUtil.createTargetQualifiedObjectName}, the target takes the parts it does not have from the
-         * source, not from the session defaults.
-         */
+        /// Adds the source and the target of a table, view or materialized view rename. Like Trino's
+        /// `MetadataUtil.createTargetQualifiedObjectName`, the target takes the parts it does not have from the
+        /// source, not from the session defaults.
         private void addRenamed(QualifiedName source, QualifiedName target)
                 throws RequestParsingException
         {
@@ -1025,16 +1017,14 @@ public class TrinoQueryProperties
         return errorMessage;
     }
 
-    /**
-     * Names that cannot be qualified, because the request has no default catalog or schema for them, keyed by the kind
-     * of reference: {@link #UNQUALIFIED_CATALOG}, {@link #UNQUALIFIED_SCHEMA}, {@link #UNQUALIFIED_TABLE},
-     * {@link #UNQUALIFIED_FUNCTION}, or {@link #UNQUALIFIED_PROCEDURE}. Each name keeps the parts written in the SQL, in
-     * the same form as {@link #getTables()}, and is empty when the statement names nothing, as in {@code SHOW TABLES}.
-     * Trino can still resolve these names with its server defaults, so they are reported here instead of failing the
-     * parsing, and they are not part of {@link #getTables()}, {@link #getCatalogs()}, or {@link #getSchemas()}. An empty
-     * map means that every reference Trino Gateway extracts is qualified. Single-part table function names are not
-     * included, because Trino resolves them through the SQL path.
-     */
+    /// Names that cannot be qualified, because the request has no default catalog or schema for them, keyed by the kind
+    /// of reference: [UNQUALIFIED_CATALOG], [UNQUALIFIED_SCHEMA], [UNQUALIFIED_TABLE],
+    /// [UNQUALIFIED_FUNCTION], or [UNQUALIFIED_PROCEDURE]. Each name keeps the parts written in the SQL, in
+    /// the same form as [getTables()], and is empty when the statement names nothing, as in `SHOW TABLES`.
+    /// Trino can still resolve these names with its server defaults, so they are reported here instead of failing the
+    /// parsing, and they are not part of [getTables()], [getCatalogs()], or [getSchemas()]. An empty
+    /// map means that every reference Trino Gateway extracts is qualified. Single-part table function names are not
+    /// included, because Trino resolves them through the SQL path.
     @JsonProperty
     public Map<String, Set<String>> getUnqualifiedNames()
     {

@@ -155,12 +155,10 @@ public class LbJwtManager
         return jwtConfig.getUserMappingFile();
     }
 
-    /**
-     * Verifies a JWT token and returns the claims if valid.
-     *
-     * @param token The JWT token to verify
-     * @return Optional map of claims if token is valid, empty optional otherwise
-     */
+    /// Verifies a JWT token and returns the claims if valid.
+    ///
+    /// @param token The JWT token to verify
+    /// @return Optional map of claims if token is valid, empty optional otherwise
     public Optional<Map<String, Claim>> getClaimsFromToken(String token)
     {
         try {
@@ -179,9 +177,7 @@ public class LbJwtManager
         }
     }
 
-    /**
-     * Verifies a JWT token using JWKS (JSON Web Key Set).
-     */
+    /// Verifies a JWT token using JWKS (JSON Web Key Set).
     private Optional<Map<String, Claim>> verifyTokenWithJwks(String token)
     {
         try {

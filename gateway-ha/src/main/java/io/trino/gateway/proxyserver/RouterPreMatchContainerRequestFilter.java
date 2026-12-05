@@ -22,11 +22,9 @@ import jakarta.ws.rs.container.PreMatching;
 import java.io.IOException;
 import java.net.URI;
 
-/**
- * This pre-matching ContainerRequestFilter catches all requests and forwards
- * those that need to be routed to a Trino backend to {@link RouteToBackendResource}.
- * This enables the setting of additional paths that need to be forwarded in the configuration.
- */
+/// This pre-matching ContainerRequestFilter catches all requests and forwards
+/// those that need to be routed to a Trino backend to [RouteToBackendResource].
+/// This enables the setting of additional paths that need to be forwarded in the configuration.
 @PreMatching
 public class RouterPreMatchContainerRequestFilter
         implements ContainerRequestFilter

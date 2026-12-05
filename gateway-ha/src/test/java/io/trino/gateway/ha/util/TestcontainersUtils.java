@@ -47,10 +47,8 @@ public final class TestcontainersUtils
                                 .withStartupTimeout(Duration.ofMinutes(1))));
     }
 
-    /**
-     * Creates a Trino container using the Trino version the project depends on, so that
-     * a Dependabot update of dep.trino.version also updates the tested Trino release.
-     */
+    /// Creates a Trino container using the Trino version the project depends on, so that
+    /// a Dependabot update of dep.trino.version also updates the tested Trino release.
     public static TrinoContainer createTrinoContainer()
     {
         return new TrinoContainer("trinodb/trino:" + trinoVersion());

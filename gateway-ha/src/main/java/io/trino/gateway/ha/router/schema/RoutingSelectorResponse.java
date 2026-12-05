@@ -18,11 +18,9 @@ import jakarta.annotation.Nullable;
 
 import java.util.Map;
 
-/**
- * Response from the routing service that includes:
- * - routingGroup: The target routing group for the request (Optional)
- * - externalHeaders: Headers that can be set in the request (Currently can only be set in ExternalRoutingGroupSelector)
- */
+/// Response from the routing service that includes:
+/// - routingGroup: The target routing group for the request (Optional)
+/// - externalHeaders: Headers that can be set in the request (Currently can only be set in ExternalRoutingGroupSelector)
 public record RoutingSelectorResponse(@Nullable String routingGroup, Map<String, String> externalHeaders)
         implements RoutingGroupResponse
 {

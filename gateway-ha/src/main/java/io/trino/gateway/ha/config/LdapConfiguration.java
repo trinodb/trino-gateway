@@ -102,10 +102,8 @@ public class LdapConfiguration
         return configuration;
     }
 
-    /**
-     * Rejects values that cannot work at authentication time, so that a bad configuration
-     * fails while the gateway starts instead of failing every login attempt.
-     */
+    /// Rejects values that cannot work at authentication time, so that a bad configuration
+    /// fails while the gateway starts instead of failing every login attempt.
     public void validate()
     {
         if (ldapUserDnPattern == null || ldapUserDnPattern.isEmpty()) {
@@ -198,12 +196,10 @@ public class LdapConfiguration
         this.ldapUserSearch = ldapUserSearch;
     }
 
-    /**
-     * Template used to derive a user DN directly from the login name, for example
-     * {@code uid=${USER},ou=people,dc=example,dc=com}. When set, authentication binds
-     * as that DN without first searching for the user entry. When unset, the
-     * {@link #getLdapUserSearch() search} based flow is used instead.
-     */
+    /// Template used to derive a user DN directly from the login name, for example
+    /// `uid=${USER},ou=people,dc=example,dc=com`. When set, authentication binds
+    /// as that DN without first searching for the user entry. When unset, the
+    /// [search][#getLdapUserSearch] based flow is used instead.
     public String getLdapUserDnPattern()
     {
         return ldapUserDnPattern;

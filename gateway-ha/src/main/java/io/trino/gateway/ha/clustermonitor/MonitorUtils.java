@@ -32,11 +32,9 @@ public final class MonitorUtils
         };
     }
 
-    /**
-     * Logs a health check failure as an error for active backends. Inactive
-     * backends are often intentionally offline, so their failures are only
-     * logged at debug level.
-     */
+    /// Logs a health check failure as an error for active backends. Inactive
+    /// backends are often intentionally offline, so their failures are only
+    /// logged at debug level.
     public static void logHealthCheckError(Logger log, ProxyBackendConfiguration backend, String message)
     {
         if (backend.isActive()) {

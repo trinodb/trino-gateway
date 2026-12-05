@@ -41,13 +41,11 @@ public class LbJwtAuthenticator
         this.userMapping = createUserMapping(jwtManager.getUserMappingPattern(), jwtManager.getUserMappingFile().map(file -> file.getPath()));
     }
 
-    /**
-     * If the JWT token is valid and has the right claims, it returns the principal,
-     * otherwise is returns an empty optional.
-     *
-     * @param token JWT token
-     * @return an optional principal
-     */
+    /// If the JWT token is valid and has the right claims, it returns the principal,
+    /// otherwise is returns an empty optional.
+    ///
+    /// @param token JWT token
+    /// @return an optional principal
     @Override
     public Optional<LbPrincipal> authenticate(String token)
             throws AuthenticationException

@@ -32,13 +32,11 @@ public class FormAuthenticator
         this.authorizationManager = authorizationManager;
     }
 
-    /**
-     * If the idToken is valid and has the right claims, it returns the principal,
-     * otherwise is returns an empty optional.
-     *
-     * @param idToken idToken from authorization server
-     * @return an optional principal
-     */
+    /// If the idToken is valid and has the right claims, it returns the principal,
+    /// otherwise is returns an empty optional.
+    ///
+    /// @param idToken idToken from authorization server
+    /// @return an optional principal
     @Override
     public Optional<LbPrincipal> authenticate(String idToken)
             throws AuthenticationException

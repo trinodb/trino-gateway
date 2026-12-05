@@ -26,34 +26,24 @@ public class DistributionResponse
     private Integer healthyBackendCount;
     private Integer unhealthyBackendCount;
 
-    /**
-     * Total number of queries.
-     * The QueryDistributionRequest's latestHour parameter will affect the statistical range.
-     */
+    /// Total number of queries.
+    /// The QueryDistributionRequest's latestHour parameter will affect the statistical range.
     private Long totalQueryCount;
 
-    /**
-     * Average number of queries per minute.
-     * The QueryDistributionRequest's latestHour parameter will affect the statistical range.
-     */
+    /// Average number of queries per minute.
+    /// The QueryDistributionRequest's latestHour parameter will affect the statistical range.
     private Double averageQueryCountMinute;
 
-    /**
-     * Average number of queries per second.
-     * The QueryDistributionRequest's latestHour parameter will affect the statistical range.
-     */
+    /// Average number of queries per second.
+    /// The QueryDistributionRequest's latestHour parameter will affect the statistical range.
     private Double averageQueryCountSecond;
 
-    /**
-     * Pie chart of the number of backend queries.
-     * The QueryDistributionRequest's latestHour parameter will affect the statistical range.
-     */
+    /// Pie chart of the number of backend queries.
+    /// The QueryDistributionRequest's latestHour parameter will affect the statistical range.
     private List<DistributionChart> distributionChart;
 
-    /**
-     * Line graph of the number of queries per minute for each backend.
-     * The QueryDistributionRequest's latestHour parameter will affect the statistical range.
-     */
+    /// Line graph of the number of queries per minute for each backend.
+    /// The QueryDistributionRequest's latestHour parameter will affect the statistical range.
     private Map<String, List<LineChart>> lineChart;
     private String startTime;
 

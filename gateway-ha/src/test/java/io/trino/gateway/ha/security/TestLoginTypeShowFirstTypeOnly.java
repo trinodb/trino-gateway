@@ -38,13 +38,11 @@ import java.util.Base64;
 import static io.trino.gateway.ha.util.TestcontainersUtils.createPostgreSqlContainer;
 import static org.assertj.core.api.Assertions.assertThat;
 
-/**
- * Verifies {@code authentication.showFirstTypeOnly}: when enabled, {@code /loginType}
- * advertises only the first configured method (so the login page renders a single
- * method), while the {@code ChainedAuthFilter} is unaffected — API clients keep their
- * multi-method fallback, so form/basic credentials still authenticate even though the
- * login page only offers oauth.
- */
+/// Verifies `authentication.showFirstTypeOnly`: when enabled, `/loginType`
+/// advertises only the first configured method (so the login page renders a single
+/// method), while the `ChainedAuthFilter` is unaffected — API clients keep their
+/// multi-method fallback, so form/basic credentials still authenticate even though the
+/// login page only offers oauth.
 @Testcontainers
 @TestInstance(Lifecycle.PER_CLASS)
 final class TestLoginTypeShowFirstTypeOnly

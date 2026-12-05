@@ -18,11 +18,9 @@ import java.util.stream.Stream;
 import static java.util.Objects.requireNonNull;
 import static java.util.stream.Collectors.joining;
 
-/**
- * The authentication methods that may be listed in {@code authentication.defaultType}.
- * Each constant carries the lowercase wire value used in configuration and returned by
- * the {@code /loginType} endpoint, so the raw strings live in exactly one place.
- */
+/// The authentication methods that may be listed in `authentication.defaultType`.
+/// Each constant carries the lowercase wire value used in configuration and returned by
+/// the `/loginType` endpoint, so the raw strings live in exactly one place.
 public enum AuthenticationType
 {
     OAUTH("oauth"),
@@ -41,11 +39,9 @@ public enum AuthenticationType
         return value;
     }
 
-    /**
-     * Resolves the enum constant for a configured {@code authentication.defaultType} value,
-     * matching case-insensitively and throwing when the value is unknown so misspelled
-     * entries fail fast at startup.
-     */
+    /// Resolves the enum constant for a configured `authentication.defaultType` value,
+    /// matching case-insensitively and throwing when the value is unknown so misspelled
+    /// entries fail fast at startup.
     public static AuthenticationType fromValue(String value)
     {
         requireNonNull(value, "authentication type is null");

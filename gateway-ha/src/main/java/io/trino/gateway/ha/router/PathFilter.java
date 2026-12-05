@@ -35,10 +35,8 @@ import static io.trino.gateway.ha.handler.HttpUtils.V1_QUERY_PATH;
 import static io.trino.gateway.ha.handler.HttpUtils.V1_SPOOLED_PATH;
 import static java.util.Objects.requireNonNull;
 
-/**
- * A filter component that determines whether a given path should be whitelisted
- * for routing to Trino clusters.
- */
+/// A filter component that determines whether a given path should be whitelisted
+/// for routing to Trino clusters.
 public class PathFilter
 {
     private static final Pattern PATH_SEPARATOR = Pattern.compile("/");
@@ -68,12 +66,10 @@ public class PathFilter
                 .collect(toImmutableList());
     }
 
-    /**
-     * Determines if the given path is whitelisted for routing to backend.
-     *
-     * @param path the request path to check
-     * @return true if the path should be routed to backend, false otherwise
-     */
+    /// Determines if the given path is whitelisted for routing to backend.
+    ///
+    /// @param path the request path to check
+    /// @return true if the path should be routed to backend, false otherwise
     public boolean isPathWhiteListed(String path)
     {
         return statementPaths.stream().anyMatch(path::startsWith)

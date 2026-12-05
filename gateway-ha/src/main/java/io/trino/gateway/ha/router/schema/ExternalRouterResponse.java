@@ -19,12 +19,10 @@ import jakarta.annotation.Nullable;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Response from the external routing service that includes:
- * - routingGroup: The target routing group for the request (optional)
- * - errors: Any errors that occurred during routing
- * - externalHeaders: Headers that can be set in the request
- */
+/// Response from the external routing service that includes:
+/// - routingGroup: The target routing group for the request (optional)
+/// - errors: Any errors that occurred during routing
+/// - externalHeaders: Headers that can be set in the request
 public record ExternalRouterResponse(
         @Nullable String routingGroup,
         List<String> errors,

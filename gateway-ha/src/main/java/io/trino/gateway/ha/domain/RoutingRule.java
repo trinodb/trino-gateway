@@ -20,15 +20,13 @@ import java.util.List;
 import static java.util.Objects.requireNonNull;
 import static java.util.Objects.requireNonNullElse;
 
-/**
- * RoutingRules
- *
- * @param name name of the routing rule
- * @param description description of the routing rule. Defaults to an empty string if not provided, indicating the user intends it to be blank.
- * @param priority priority of the routing rule. Higher number represents higher priority. If two rules have same priority then order of execution is not guaranteed.
- * @param actions actions of the routing rule
- * @param condition condition of the routing rule
- */
+/// RoutingRules
+///
+/// @param name name of the routing rule
+/// @param description description of the routing rule. Defaults to an empty string if not provided, indicating the user intends it to be blank.
+/// @param priority priority of the routing rule. Higher number represents higher priority. If two rules have same priority then order of execution is not guaranteed.
+/// @param actions actions of the routing rule
+/// @param condition condition of the routing rule
 public record RoutingRule(
         String name,
         String description,

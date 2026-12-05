@@ -79,11 +79,9 @@ public class ProxyResponseHandler
             requireNonNull(body, "body is null");
         }
 
-        /**
-         * Returns the body as text when the Content-Type identifies a textual payload,
-         * otherwise only its size, so binary bodies such as spooled segments never reach the logs.
-         * Text longer than {@value #MAX_LOGGED_BODY_BYTES} bytes is cut off.
-         */
+        /// Returns the body as text when the Content-Type identifies a textual payload,
+        /// otherwise only its size, so binary bodies such as spooled segments never reach the logs.
+        /// Text longer than {@value #MAX_LOGGED_BODY_BYTES} bytes is cut off.
         public String bodyForLogging()
         {
             String contentType = headers.get(HeaderName.of(CONTENT_TYPE)).stream().findFirst().orElse("");
