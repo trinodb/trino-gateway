@@ -150,6 +150,7 @@
                             -Xep:StatementSwitchToExpressionSwitch:ERROR \
                             -Xep:StringCaseLocaleUsage:ERROR \
                             -Xep:StringConcatToTextBlock:ERROR \
+                            -Xep:TraditionalJavadocToMarkdown:ERROR \
                             -Xep:TraditionalSwitchExpression:ERROR \
                             -Xep:TypeParameterUnusedInFormals:ERROR \
                             -Xep:UnnecessaryBreakInSwitch:ERROR \
