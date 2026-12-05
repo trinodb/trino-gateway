@@ -118,10 +118,13 @@ public class LbOAuthManager
         OIDCTokenResponse successResponse = (OIDCTokenResponse) tokenResponse.toSuccessResponse();
         String idToken = successResponse.getOIDCTokens().getIDToken().serialize();
 
-        Optional<Claim> result = getClaimsFromIdToken(idToken)
-                .map(map -> map.get(NONCE_CLAIM_NAME))
-                .filter(nonceInClaim -> nonceInClaim.asString().equals(hashNonce(nonce)));
-        if (result.isEmpty()) {
+        Optional<Map<String, Claim>> claims = getClaimsFromIdToken(idToken);
+        if (claims.isEmpty()) {
+            log.error("Invalid ID token");
+            return buildUnauthorizedResponse();
+        }
+        Claim nonceInClaim = claims.get().get(NONCE_CLAIM_NAME);
+        if (nonceInClaim == null || !hashNonce(nonce).equals(nonceInClaim.asString())) {
             log.error("Invalid nonce");
             return buildUnauthorizedResponse();
         }
@@ -173,12 +176,29 @@ public class LbOAuthManager
             Jwk jwk = provider.get(jwt.getKeyId());
             PublicKey publicKey = jwk.getPublicKey();
 
-            if (LbTokenUtil.validateToken(idToken, publicKey, jwt.getIssuer(), Optional.ofNullable(oauthConfig.getAudiences()))) {
+            if (LbTokenUtil.validateToken(idToken, publicKey, oauthConfig.getIssuer(), getAudiences())) {
                 return Optional.of(jwt.getClaims());
             }
         }
         catch (Exception exc) {
             log.error(exc, "Could not validate token or get claims from it.");
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * Returns the configured audiences, or the client ID when no audiences are configured,
+     * since OpenID Connect requires the client ID in the audience of every ID token.
+     */
+    private Optional<List<String>> getAudiences()
+    {
+        List<String> audiences = oauthConfig.getAudiences();
+        if (audiences != null && !audiences.isEmpty()) {
+            return Optional.of(audiences);
+        }
+        String clientId = oauthConfig.getClientId();
+        if (clientId != null && !clientId.isBlank()) {
+            return Optional.of(List.of(clientId));
         }
         return Optional.empty();
     }
