@@ -516,6 +516,7 @@
                 <artifactId>maven-javadoc-plugin</artifactId>
                 <configuration>
                     <doclint>none</doclint>
+                    <failOnWarnings>true</failOnWarnings>
                 </configuration>
             </plugin>
 

@@ -169,6 +169,33 @@
 
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-checkstyle-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>markdown-documentation-comments</id>
+                        <goals>
+                            <goal>check</goal>
+                        </goals>
+                        <phase>validate</phase>
+                        <configuration>
+                            <!-- Inline rules are only accepted with the plugin default, not the airbase value -->
+                            <configLocation>sun_checks.xml</configLocation>
+                            <checkstyleRules>
+                                <module name="Checker">
+                                    <module name="RegexpSingleline">
+                                        <property name="format" value="^\s*/\*\*" />
+                                        <property name="fileExtensions" value="java" />
+                                        <property name="message" value="Use /// Markdown documentation comments instead of /** Javadoc comments" />
+                                    </module>
+                                </module>
+                            </checkstyleRules>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-enforcer-plugin</artifactId>
                 <configuration>
                     <rules combine.children="append">
