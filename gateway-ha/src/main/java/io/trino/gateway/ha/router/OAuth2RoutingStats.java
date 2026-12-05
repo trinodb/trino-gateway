@@ -17,9 +17,7 @@ import io.airlift.stats.CounterStat;
 import org.weakref.jmx.Managed;
 import org.weakref.jmx.Nested;
 
-/**
- * Metrics for the OAuth2 pin store.
- */
+/// Metrics for the OAuth2 pin store.
 public final class OAuth2RoutingStats
 {
     private final CounterStat pinWriteRateLimited = new CounterStat();

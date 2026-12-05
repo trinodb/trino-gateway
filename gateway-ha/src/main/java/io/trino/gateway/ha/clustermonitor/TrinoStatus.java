@@ -13,13 +13,11 @@
  */
 package io.trino.gateway.ha.clustermonitor;
 
-/**
- * PENDING is for ui/observability purpose and functionally it's unhealthy
- * We should use PENDING when Trino clusters are still spinning up
- * HEALTHY is when health checks report clusters as up
- * UNHEALTHY is when health checks report clusters as down
- * UNKNOWN is the initial default state and also used when the health checks are not able to determine the status
- */
+/// PENDING is for ui/observability purpose and functionally it's unhealthy
+/// We should use PENDING when Trino clusters are still spinning up
+/// HEALTHY is when health checks report clusters as up
+/// UNHEALTHY is when health checks report clusters as down
+/// UNKNOWN is the initial default state and also used when the health checks are not able to determine the status
 public enum TrinoStatus
 {
     PENDING,

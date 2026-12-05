@@ -31,11 +31,8 @@ import java.io.IOException;
 
 import static io.trino.gateway.ha.handler.HttpUtils.TRINO_QUERY_PROPERTIES;
 
-/**
- *
- * This filter parses the query statement and stores the TrinoQueryProperties object
- * as a property to be accessed in the later processing
- */
+/// This filter parses the query statement and stores the TrinoQueryProperties object
+/// as a property to be accessed in the later processing
 @PreMatching
 @Priority(GatewayFilterPriorities.PRE_AUTHORIZATION)
 public class QueryMetadataParser

@@ -27,11 +27,9 @@ public final class WriteBuffer<T>
         this.deque = new LinkedBlockingDeque<>(maxCapacity);
     }
 
-    /**
-     * Buffer an item for later flush. Drops the oldest item if the buffer is full.
-     *
-     * @return true if an existing item was dropped to make room, false otherwise
-     */
+    /// Buffer an item for later flush. Drops the oldest item if the buffer is full.
+    ///
+    /// @return true if an existing item was dropped to make room, false otherwise
     public synchronized boolean buffer(T item)
     {
         if (!deque.offerLast(item)) {
@@ -42,15 +40,13 @@ public final class WriteBuffer<T>
         return false;
     }
 
-    /**
-     * Flushes items in insertion order by applying the provided flusher.
-     * Stops immediately if the flusher throws, leaving the failed item at the head.
-     * The flusher runs without holding the lock used by {@link #buffer}, so buffering
-     * is not blocked by a slow flush.
-     *
-     * @param flusher consumer invoked for each buffered item
-     * @return number of items successfully flushed
-     */
+    /// Flushes items in insertion order by applying the provided flusher.
+    /// Stops immediately if the flusher throws, leaving the failed item at the head.
+    /// The flusher runs without holding the lock used by [buffer], so buffering
+    /// is not blocked by a slow flush.
+    ///
+    /// @param flusher consumer invoked for each buffered item
+    /// @return number of items successfully flushed
     public int flushAll(Consumer<T> flusher)
     {
         synchronized (flushLock) {

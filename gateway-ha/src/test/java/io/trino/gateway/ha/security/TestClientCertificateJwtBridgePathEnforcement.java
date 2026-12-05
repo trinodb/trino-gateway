@@ -31,10 +31,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
 
-/**
- * A request target that JAX-RS still routes to Trino's {@code /v1/statement} resource must not
- * escape the bridge, which decides from the raw {@link HttpServletRequest#getRequestURI()}.
- */
+/// A request target that JAX-RS still routes to Trino's `/v1/statement` resource must not
+/// escape the bridge, which decides from the raw [HttpServletRequest#getRequestURI()].
 final class TestClientCertificateJwtBridgePathEnforcement
 {
     private static final SelfSignKeyPairConfiguration TEST_KEY_PAIR = new SelfSignKeyPairConfiguration(

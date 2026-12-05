@@ -15,13 +15,9 @@ package io.trino.gateway.ha.config;
 
 public enum QueryLinkType
 {
-    /**
-     * {@code /ui/query.html?<queryId>}, the query page of Trino 482 and earlier.
-     */
+    /// {@code /ui/query.html?<queryId>}, the query page of Trino 482 and earlier.
     QUERY_HTML,
 
-    /**
-     * {@code /ui/#/queries/<queryId>}, the query page of the default Web UI in Trino 483 and later.
-     */
+    /// `/ui/#/queries/<queryId>`, the query page of the default Web UI in Trino 483 and later.
     HASH_ROUTE,
 }

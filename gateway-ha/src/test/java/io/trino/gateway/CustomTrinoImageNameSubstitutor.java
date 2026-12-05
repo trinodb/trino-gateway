@@ -16,11 +16,9 @@ package io.trino.gateway;
 import org.testcontainers.utility.DockerImageName;
 import org.testcontainers.utility.ImageNameSubstitutor;
 
-/**
- * We can use this class to override the images used by test containers, if the image has
- * a different name from dockerhub. This class is used in testcontainers.properties file.
- * TESTCONTAINERS_TRINO_IMAGE_SUBSTITUTE can be set as an environment variable.
- */
+/// We can use this class to override the images used by test containers, if the image has
+/// a different name from dockerhub. This class is used in testcontainers.properties file.
+/// TESTCONTAINERS_TRINO_IMAGE_SUBSTITUTE can be set as an environment variable.
 public class CustomTrinoImageNameSubstitutor
         extends ImageNameSubstitutor
 {

@@ -18,10 +18,8 @@ import org.jdbi.v3.core.Handle;
 import org.junit.jupiter.api.Test;
 import org.testcontainers.containers.JdbcDatabaseContainer;
 
-/**
- * Migrations on top of a schema created by the SQL scripts that Trino Gateway shipped for MySQL
- * and PostgreSQL before it used Flyway. No such scripts existed for Oracle.
- */
+/// Migrations on top of a schema created by the SQL scripts that Trino Gateway shipped for MySQL
+/// and PostgreSQL before it used Flyway. No such scripts existed for Oracle.
 public abstract class BaseTestDatabaseMigrationsWithLegacySchema
         extends BaseTestDatabaseMigrations
 {

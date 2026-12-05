@@ -32,10 +32,8 @@ import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 
-/**
- * This class performs health check, stats counts for each backend and provides a backend given
- * request object. Default implementation comes here.
- */
+/// This class performs health check, stats counts for each backend and provides a backend given
+/// request object. Default implementation comes here.
 public abstract class BaseRoutingManager
         implements RoutingManager
 {
@@ -61,9 +59,7 @@ public abstract class BaseRoutingManager
         this.backendToStatus = new ConcurrentHashMap<>();
     }
 
-    /**
-     * Provide a strategy to select a backend out of all available backends
-     */
+    /// Provide a strategy to select a backend out of all available backends
     protected abstract Optional<ProxyBackendConfiguration> selectBackend(List<ProxyBackendConfiguration> backends, String user);
 
     @Override
@@ -78,9 +74,7 @@ public abstract class BaseRoutingManager
         queryIdRoutingGroupCache.put(queryId, routingGroup);
     }
 
-    /**
-     * Performs routing to a default backend.
-     */
+    /// Performs routing to a default backend.
     public ProxyBackendConfiguration provideDefaultBackendConfiguration(String user)
     {
         List<ProxyBackendConfiguration> backends = gatewayBackendManager.getActiveDefaultBackends().stream()
@@ -89,10 +83,8 @@ public abstract class BaseRoutingManager
         return selectBackend(backends, user).orElseThrow(() -> new NoHealthyBackendException("No healthy backend found for default routing group [%s]".formatted(defaultRoutingGroup)));
     }
 
-    /**
-     * Performs routing to a given cluster group. If the group has no healthy backend, this falls back
-     * to the default routing group unless that fallback is disabled.
-     */
+    /// Performs routing to a given cluster group. If the group has no healthy backend, this falls back
+    /// to the default routing group unless that fallback is disabled.
     @Override
     public ProxyBackendConfiguration provideBackendConfiguration(String routingGroup, String user)
     {
@@ -191,10 +183,8 @@ public abstract class BaseRoutingManager
         return externalUrl;
     }
 
-    /**
-     * Looks up the routing group associated with the queryId in the cache.
-     * If it's not in the cache, look up in query history
-     */
+    /// Looks up the routing group associated with the queryId in the cache.
+    /// If it's not in the cache, look up in query history
     @Nullable
     @Override
     public String findRoutingGroupForQueryId(String queryId)
@@ -258,17 +248,13 @@ public abstract class BaseRoutingManager
         return backend;
     }
 
-    /**
-     * Attempts to look up the routing group associated with the query id from query history table
-     */
+    /// Attempts to look up the routing group associated with the query id from query history table
     private String findRoutingGroupForUnknownQueryId(String queryId)
     {
         return queryHistoryManager.getRoutingGroupForQueryId(queryId);
     }
 
-    /**
-     * Attempts to look up the external url associated with the query id from query history table
-     */
+    /// Attempts to look up the external url associated with the query id from query history table
     private String findExternalUrlForUnknownQueryId(String queryId)
     {
         return queryHistoryManager.getExternalUrlForQueryId(queryId);

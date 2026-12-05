@@ -59,9 +59,7 @@ import static java.util.Locale.ENGLISH;
 public class LbOAuthManager
 {
     private static final Logger log = Logger.get(LbOAuthManager.class);
-    /**
-     * Cookie key to pass the token.
-     */
+    /// Cookie key to pass the token.
     private final OAuthConfiguration oauthConfig;
     private final Map<String, String> pagePermissions;
 
@@ -83,15 +81,13 @@ public class LbOAuthManager
         return Optional.ofNullable(oauthConfig.getPrivilegesField());
     }
 
-    /**
-     * Exchanges authorization code for access token.
-     * Sets it in a cookie and redirects back to a location.
-     *
-     * @param code the authorization code obtained from the authorization server
-     * @param nonce the nonce used in authentication request before hash
-     * @param redirectLocation the application path to redirect back to
-     * @return redirect response with a Set-Cookie header
-     */
+    /// Exchanges authorization code for access token.
+    /// Sets it in a cookie and redirects back to a location.
+    ///
+    /// @param code the authorization code obtained from the authorization server
+    /// @param nonce the nonce used in authentication request before hash
+    /// @param redirectLocation the application path to redirect back to
+    /// @return redirect response with a Set-Cookie header
     public Response exchangeCodeForToken(String code, String nonce, String redirectLocation)
     {
         TokenRequest tokenRequest = new TokenRequest(
@@ -132,11 +128,9 @@ public class LbOAuthManager
                 .build();
     }
 
-    /**
-     * Redirects to the authorization provider for the authorization code.
-     *
-     * @return redirect response to the authorization provider
-     */
+    /// Redirects to the authorization provider for the authorization code.
+    ///
+    /// @return redirect response to the authorization provider
     public Response getAuthorizationCodeResponse()
     {
         State state = new State();
@@ -155,14 +149,12 @@ public class LbOAuthManager
                 .build();
     }
 
-    /**
-     * Verifies if the id token is valid. If valid, it returns a map with the claims,
-     * else an empty optional. idToken docs: https://www.oauth
-     * .com/oauth2-servers/openid-connect/id-tokens/
-     *
-     * @param idToken the access token provided back by the authorization server.
-     * @return a map with the token claims
-     */
+    /// Verifies if the id token is valid. If valid, it returns a map with the claims,
+    /// else an empty optional. idToken docs: https://www.oauth
+    /// .com/oauth2-servers/openid-connect/id-tokens/
+    ///
+    /// @param idToken the access token provided back by the authorization server.
+    /// @return a map with the token claims
     public Optional<Map<String, Claim>> getClaimsFromIdToken(String idToken)
     {
         try {

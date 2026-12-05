@@ -42,11 +42,9 @@ import static io.trino.gateway.ha.util.TestcontainersUtils.createPostgreSqlConta
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.TestInstance.Lifecycle.PER_CLASS;
 
-/**
- * The proxy response size limit, {@code proxy.http-client.max-response-content-length}, applies
- * to the decompressed response, because Trino Gateway decompresses the response to read it.
- * The test configuration sets the limit to 1MB.
- */
+/// The proxy response size limit, `proxy.http-client.max-response-content-length`, applies
+/// to the decompressed response, because Trino Gateway decompresses the response to read it.
+/// The test configuration sets the limit to 1MB.
 @Testcontainers
 @TestInstance(PER_CLASS)
 final class TestProxyResponseSizeLimit

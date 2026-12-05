@@ -38,15 +38,13 @@ import java.util.Base64;
 import static io.trino.gateway.ha.util.TestcontainersUtils.createPostgreSqlContainer;
 import static org.assertj.core.api.Assertions.assertThat;
 
-/**
- * Verifies the edge case where the only method listed in {@code authentication.defaultType}
- * has no configuration block, while a different method is configured but unlisted (here the
- * scalar {@code defaultType: "oauth"} with only a {@code form} block). The login page must
- * fall back to the configured method rather than throw — the whole gateway would otherwise
- * fail to boot because {@code LoginResource} resolves {@code /loginType} in its constructor.
- * The fact that {@link BeforeAll} boots successfully is itself part of the assertion:
- * {@code /loginType} advertises {@code form}, and form/basic auth still authenticates.
- */
+/// Verifies the edge case where the only method listed in `authentication.defaultType`
+/// has no configuration block, while a different method is configured but unlisted (here the
+/// scalar `defaultType: "oauth"` with only a `form` block). The login page must
+/// fall back to the configured method rather than throw — the whole gateway would otherwise
+/// fail to boot because `LoginResource` resolves `/loginType` in its constructor.
+/// The fact that [BeforeAll] boots successfully is itself part of the assertion:
+/// `/loginType` advertises `form`, and form/basic auth still authenticates.
 @Testcontainers
 @TestInstance(Lifecycle.PER_CLASS)
 final class TestLoginTypeFallsBackToConfigured

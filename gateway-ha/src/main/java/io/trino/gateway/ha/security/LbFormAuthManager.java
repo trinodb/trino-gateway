@@ -44,9 +44,7 @@ import static java.util.concurrent.TimeUnit.SECONDS;
 public class LbFormAuthManager
 {
     private static final Logger log = Logger.get(LbFormAuthManager.class);
-    /**
-     * Cookie key to pass the token.
-     */
+    /// Cookie key to pass the token.
     private final LbKeyProvider lbKeyProvider;
     private final Map<String, UserConfiguration> presetUsers;
     private final Map<String, String> pagePermissions;
@@ -86,12 +84,10 @@ public class LbFormAuthManager
         return "sub";
     }
 
-    /**
-     * Login API
-     *
-     * @param loginForm {@link RestLoginRequest}
-     * @return token
-     */
+    /// Login API
+    ///
+    /// @param loginForm [RestLoginRequest]
+    /// @return token
     public Result<?> processRESTLogin(RestLoginRequest loginForm)
     {
         if (loginForm == null || loginForm.username() == null || loginForm.password() == null) {
@@ -104,14 +100,12 @@ public class LbFormAuthManager
         return Result.fail("Authentication failed.");
     }
 
-    /**
-     * Verifies if the id token is valid. If valid, it returns a map with the claims,
-     * else an empty optional. idToken docs: https://www.oauth
-     * .com/oauth2-servers/openid-connect/id-tokens/
-     *
-     * @param idToken the access token provided back by the authorization server.
-     * @return a map with the token claims
-     */
+    /// Verifies if the id token is valid. If valid, it returns a map with the claims,
+    /// else an empty optional. idToken docs: https://www.oauth
+    /// .com/oauth2-servers/openid-connect/id-tokens/
+    ///
+    /// @param idToken the access token provided back by the authorization server.
+    /// @return a map with the token claims
     public Optional<Map<String, Claim>> getClaimsFromIdToken(String idToken)
     {
         try {
