@@ -62,6 +62,9 @@ jobs:
           distribution: ${{ matrix.java-distribution }}
       - name: Build with Maven
         run: $MAVEN clean verify
+      - name: Check Javadoc
+        if: matrix.java-version == 25
+        run: $MAVEN -pl gateway-ha javadoc:jar
 
   webapp-tests:
     runs-on: ubuntu-latest
