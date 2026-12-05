@@ -32,9 +32,7 @@ public final class LbTokenUtil
     // Tolerate small clock differences between Trino Gateway instances when checking expiration
     private static final long CLOCK_SKEW_LEEWAY_SECONDS = 60;
 
-    /**
-     * Cookie key to pass the token.
-     */
+    /// Cookie key to pass the token.
 
     private LbTokenUtil() {}
 

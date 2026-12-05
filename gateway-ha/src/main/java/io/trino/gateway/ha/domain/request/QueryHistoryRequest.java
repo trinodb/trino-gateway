@@ -16,15 +16,13 @@ package io.trino.gateway.ha.domain.request;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
-/**
- * Query parameters for History
- *
- * @param page page index
- * @param size page size
- * @param user Query histories of specified user. ADMIN role is optional, other roles are mandatory.
- * @param externalUrl Optional, you can query the history based on the externalUrl.
- * @param queryId Optional, you can query the query history based on the queryId of Trino.
- */
+/// Query parameters for History
+///
+/// @param page page index
+/// @param size page size
+/// @param user Query histories of specified user. ADMIN role is optional, other roles are mandatory.
+/// @param externalUrl Optional, you can query the history based on the externalUrl.
+/// @param queryId Optional, you can query the query history based on the queryId of Trino.
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record QueryHistoryRequest(
         @JsonProperty("page") Integer page,

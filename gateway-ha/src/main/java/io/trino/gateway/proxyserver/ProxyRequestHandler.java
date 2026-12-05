@@ -320,11 +320,9 @@ public class ProxyRequestHandler
         }
     }
 
-    /**
-     * Redacts the OAuth2 handshake id ({@code authId}, {@code authIdHash}, {@code state}) from the
-     * URI. The backend URI has the {@code proxyTo} base path before Trino's own path, so
-     * {@link OAuth2RoutingUtils#redactForLog} matches the OAuth2 segments anywhere in the path.
-     */
+    /// Redacts the OAuth2 handshake id (`authId`, `authIdHash`, `state`) from the
+    /// URI. The backend URI has the `proxyTo` base path before Trino's own path, so
+    /// [OAuth2RoutingUtils#redactForLog] matches the OAuth2 segments anywhere in the path.
     @VisibleForTesting
     static String redactUriForLog(URI uri)
     {
@@ -393,12 +391,10 @@ public class ProxyRequestHandler
         return response;
     }
 
-    /**
-     * Pins the Trino OAuth2 token-exchange handshake to this backend. The minting coordinator
-     * advertises the {@code authId} inside the {@code WWW-Authenticate} challenge of its {@code 401}
-     * ({@code x_token_server}); recording the derived pin key here lets every later request of the
-     * handshake (poll, initiate, and callback) be routed back here. See {@link OAuth2RoutingUtils}.
-     */
+    /// Pins the Trino OAuth2 token-exchange handshake to this backend. The minting coordinator
+    /// advertises the `authId` inside the `WWW-Authenticate` challenge of its `401`
+    /// (`x_token_server`); recording the derived pin key here lets every later request of the
+    /// handshake (poll, initiate, and callback) be routed back here. See [OAuth2RoutingUtils].
     ProxyResponse recordOAuth2Challenge(URI remoteUri, ProxyResponse response)
     {
         // Inert unless the feature is enabled. performRequest only wires this transform in when

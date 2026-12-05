@@ -15,29 +15,21 @@ package io.trino.gateway.ha.router;
 
 import java.util.Optional;
 
-/**
- * Shared, cross-pod store of Trino OAuth2 token-exchange pins ({@code pinKey} → minting
- * coordinator). A pin is recorded by whichever gateway pod proxies the {@code 401} challenge, but
- * the matching poll/initiate/callback request may land on a different pod, so the pin must be
- * visible to every pod. See {@link OAuth2RoutingUtils#pinKeyForAuthIdHash}.
- */
+/// Shared, cross-pod store of Trino OAuth2 token-exchange pins (`pinKey` → minting
+/// coordinator). A pin is recorded by whichever gateway pod proxies the `401` challenge, but
+/// the matching poll/initiate/callback request may land on a different pod, so the pin must be
+/// visible to every pod. See [OAuth2RoutingUtils#pinKeyForAuthIdHash].
 public interface OAuth2RoutingStore
 {
-    /**
-     * Pins a handshake to the coordinator that minted it.
-     *
-     * @return true if the pin was written, false if this instance's pin write rate limit is exceeded
-     *         or the write failed
-     */
+    /// Pins a handshake to the coordinator that minted it.
+    ///
+    /// @return true if the pin was written, false if this instance's pin write rate limit is exceeded
+    ///         or the write failed
     boolean setBackend(String pinKey, String backend);
 
-    /**
-     * The pinned backend for a handshake, or empty if none is recorded.
-     */
+    /// The pinned backend for a handshake, or empty if none is recorded.
     Optional<String> findBackend(String pinKey);
 
-    /**
-     * Drops a pin (e.g. once its backend is gone and the client must re-authenticate).
-     */
+    /// Drops a pin (e.g. once its backend is gone and the client must re-authenticate).
     void removeBackend(String pinKey);
 }

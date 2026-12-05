@@ -36,11 +36,9 @@ import java.io.IOException;
 import static io.trino.gateway.ha.handler.HttpUtils.TRINO_REQUEST_USER;
 import static jakarta.ws.rs.core.MediaType.TEXT_PLAIN_TYPE;
 
-/**
- * A filter which parses and extracts Trino user identity from incoming request headers
- * and stores it in the request context property TRINO_REQUEST_USER
- * for downstream filters and handlers to use.
- */
+/// A filter which parses and extracts Trino user identity from incoming request headers
+/// and stores it in the request context property TRINO_REQUEST_USER
+/// for downstream filters and handlers to use.
 
 @PreMatching
 @Priority(GatewayFilterPriorities.PRE_AUTHENTICATION)
