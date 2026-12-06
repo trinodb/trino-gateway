@@ -1,6 +1,7 @@
 const en_US = {
   Error: {
     Network: "The network has wandered off, try again later",
+    Http: (status: number) => `The request failed with HTTP status ${status}, see the Trino Gateway log for details`,
   },
   Dashboard: {
     QPH: "QPH",
