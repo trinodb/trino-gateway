@@ -1,5 +1,5 @@
 import { Route } from '@playwright/test'
-import { expect, login, test } from './fixtures'
+import { expect, login, removeExpectedError, test } from './fixtures'
 
 const failWith = (status: number) => (route: Route) =>
   route.fulfill({
@@ -7,13 +7,6 @@ const failWith = (status: number) => (route: Route) =>
     contentType: 'application/json',
     body: JSON.stringify({ code: status, msg: status === 403 ? 'Forbidden' : 'Unauthorized', data: null }),
   })
-
-// The browser logs the failed response as a console error
-function removeExpectedError(browserErrors: string[], status: number) {
-  const expectedError = browserErrors.findIndex((error) => error.includes(`status of ${status}`))
-  expect(expectedError).toBeGreaterThanOrEqual(0)
-  browserErrors.splice(expectedError, 1)
-}
 
 test.describe('permissions', () => {
   test.describe('when the user lacks the role for a request', () => {
@@ -28,7 +21,7 @@ test.describe('permissions', () => {
       await expect(page.getByRole('link', { name: 'Dashboard' })).toBeVisible()
       await expect(page.getByPlaceholder('Input username')).toHaveCount(0)
 
-      removeExpectedError(browserErrors, 403)
+      removeExpectedError(browserErrors, 'status of 403')
     })
   })
 
@@ -42,7 +35,7 @@ test.describe('permissions', () => {
       await expect(page.getByText('Login has expired, please log in again')).toBeVisible()
       await expect(page.getByPlaceholder('Input username')).toBeVisible()
 
-      removeExpectedError(browserErrors, 403)
+      removeExpectedError(browserErrors, 'status of 403')
     })
   })
 
@@ -56,7 +49,7 @@ test.describe('permissions', () => {
       await expect(page.getByText('Login has expired, please log in again')).toBeVisible()
       await expect(page.getByPlaceholder('Input username')).toBeVisible()
 
-      removeExpectedError(browserErrors, 401)
+      removeExpectedError(browserErrors, 'status of 401')
     })
   })
 })
