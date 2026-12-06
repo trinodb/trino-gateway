@@ -26,6 +26,7 @@ import io.trino.gateway.ha.config.RoutingConfiguration;
 import jakarta.annotation.Nullable;
 
 import java.net.URI;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -44,8 +45,9 @@ public abstract class BaseRoutingManager
     private final boolean unavailableGroupFallbackEnabled;
     private final QueryHistoryManager queryHistoryManager;
     private final LoadingCache<String, String> queryIdBackendCache;
-    private final LoadingCache<String, String> queryIdRoutingGroupCache;
-    private final LoadingCache<String, String> queryIdExternalUrlCache;
+    // `proxyTo` of each Trino cluster by the coordinator ID that the INFO_API health check reports
+    private final ConcurrentHashMap<String, String> coordinatorIdToProxyTo = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, String> clusterToCoordinatorId = new ConcurrentHashMap<>();
 
     public BaseRoutingManager(GatewayBackendManager gatewayBackendManager, QueryHistoryManager queryHistoryManager, RoutingConfiguration routingConfiguration)
     {
@@ -54,8 +56,6 @@ public abstract class BaseRoutingManager
         this.unavailableGroupFallbackEnabled = routingConfiguration.isUnavailableGroupFallbackEnabled();
         this.queryHistoryManager = queryHistoryManager;
         this.queryIdBackendCache = buildCache(this::findBackendForUnknownQueryId);
-        this.queryIdRoutingGroupCache = buildCache(this::findRoutingGroupForUnknownQueryId);
-        this.queryIdExternalUrlCache = buildCache(this::findExternalUrlForUnknownQueryId);
         this.backendToStatus = new ConcurrentHashMap<>();
     }
 
@@ -66,12 +66,6 @@ public abstract class BaseRoutingManager
     public void setBackendForQueryId(String queryId, String backend)
     {
         queryIdBackendCache.put(queryId, backend);
-    }
-
-    @Override
-    public void setRoutingGroupForQueryId(String queryId, String routingGroup)
-    {
-        queryIdRoutingGroupCache.put(queryId, routingGroup);
     }
 
     /// Performs routing to a default backend.
@@ -122,6 +116,29 @@ public abstract class BaseRoutingManager
     }
 
     @Override
+    public Optional<ProxyBackendConfiguration> findBackendConfiguration(String backendUrl)
+    {
+        List<ProxyBackendConfiguration> backends = gatewayBackendManager.getAllBackends();
+        // Several Trino clusters can share a proxyTo, so prefer an active one rather than fail the
+        // routing of a running query
+        Comparator<ProxyBackendConfiguration> activeFirst = Comparator.comparing(backend -> !backend.isActive());
+        // An exact proxyTo wins over a Trino cluster on the same host with a base path. The query
+        // history, the query ID cache, and the OAuth2 pin store only the scheme and authority, so
+        // Trino clusters behind one host with different base paths cannot be told apart.
+        Optional<ProxyBackendConfiguration> exact = backends.stream()
+                .filter(backend -> backend.getProxyTo().equals(backendUrl))
+                .min(activeFirst);
+        if (exact.isPresent()) {
+            return exact;
+        }
+        // Matched like isBackendActive, since the backend URL carries no path
+        String target = schemeAndAuthority(backendUrl);
+        return backends.stream()
+                .filter(backend -> schemeAndAuthority(backend.getProxyTo()).equals(target))
+                .min(activeFirst);
+    }
+
+    @Override
     public Optional<String> findInactiveUnhealthyBackendName(String backendUrl)
     {
         String target = schemeAndAuthority(backendUrl);
@@ -153,50 +170,29 @@ public abstract class BaseRoutingManager
         return url.toLowerCase(Locale.ROOT);
     }
 
-    /// Looks up the backend for the query ID in the cache, and on a cache miss in the query history.
-    /// Falls back to the first active backend of the default routing group.
+    /// Looks up the backend for the query ID in the cache, and on a cache miss in the query history
+    /// and by the coordinator ID. Falls back to the first active backend of the default routing group.
+    /// The fallback is not cached, so a later request for the same query ID still finds its Trino
+    /// cluster once the health check reports the coordinator ID, such as right after a restart.
     @Nullable
     @Override
     public String findBackendForQueryId(String queryId)
     {
-        String backendAddress = null;
         try {
-            backendAddress = queryIdBackendCache.get(queryId);
+            String backend = queryIdBackendCache.get(queryId);
+            if (backend != null) {
+                return backend;
+            }
+            log.debug("Unable to find backend mapping for [%s]. Using the first active backend of the default routing group", queryId);
+            return gatewayBackendManager.getActiveBackends(defaultRoutingGroup).stream()
+                    .findFirst()
+                    .map(ProxyBackendConfiguration::getProxyTo)
+                    .orElseThrow(() -> new IllegalStateException("No active backends available for default routing group: " + defaultRoutingGroup));
         }
         catch (RuntimeException e) {
             log.warn("Exception while loading queryId from cache %s", e.getLocalizedMessage());
+            return null;
         }
-        return backendAddress;
-    }
-
-    @Nullable
-    @Override
-    public String findExternalUrlForQueryId(String queryId)
-    {
-        String externalUrl = null;
-        try {
-            externalUrl = queryIdExternalUrlCache.get(queryId);
-        }
-        catch (RuntimeException e) {
-            log.warn("Exception while loading queryId from cache %s", e.getLocalizedMessage());
-        }
-        return externalUrl;
-    }
-
-    /// Looks up the routing group associated with the queryId in the cache.
-    /// If it's not in the cache, look up in query history
-    @Nullable
-    @Override
-    public String findRoutingGroupForQueryId(String queryId)
-    {
-        String routingGroup = null;
-        try {
-            routingGroup = queryIdRoutingGroupCache.get(queryId);
-        }
-        catch (RuntimeException e) {
-            log.warn("Exception while loading queryId from routing group cache %s", e.getLocalizedMessage());
-        }
-        return routingGroup;
     }
 
     @Override
@@ -217,6 +213,10 @@ public abstract class BaseRoutingManager
     {
         log.info("Removing backend %s from health tracking", backendId);
         backendToStatus.remove(backendId);
+        String coordinatorId = clusterToCoordinatorId.remove(backendId);
+        if (coordinatorId != null) {
+            coordinatorIdToProxyTo.remove(coordinatorId);
+        }
     }
 
     @Override
@@ -224,40 +224,50 @@ public abstract class BaseRoutingManager
     {
         for (ClusterStats clusterStats : stats) {
             updateBackEndHealth(clusterStats.clusterId(), clusterStats.trinoStatus());
+            updateCoordinatorId(clusterStats);
         }
     }
 
-    @Override
-    public void setExternalUrlForQueryId(String queryId, String externalUrl)
+    private void updateCoordinatorId(ClusterStats clusterStats)
     {
-        queryIdExternalUrlCache.put(queryId, externalUrl);
+        String coordinatorId = clusterStats.coordinatorId();
+        if (coordinatorId == null) {
+            return;
+        }
+        // The coordinator draws a new ID on every start, and queries do not survive a restart
+        String previousCoordinatorId = clusterToCoordinatorId.put(clusterStats.clusterId(), coordinatorId);
+        if (previousCoordinatorId != null && !previousCoordinatorId.equals(coordinatorId)) {
+            coordinatorIdToProxyTo.remove(previousCoordinatorId);
+        }
+        coordinatorIdToProxyTo.put(coordinatorId, clusterStats.proxyTo());
     }
 
+    /// Returns `null` when neither the query history nor the coordinator ID knows the query, which
+    /// the cache does not store.
+    @Nullable
     @VisibleForTesting
     String findBackendForUnknownQueryId(String queryId)
     {
-        String backend;
-        backend = queryHistoryManager.getBackendForQueryId(queryId);
+        String backend = queryHistoryManager.getBackendForQueryId(queryId);
         if (Strings.isNullOrEmpty(backend)) {
-            log.debug("Unable to find backend mapping for [%s]. Using the first active backend of the default routing group", queryId);
-            backend = gatewayBackendManager.getActiveBackends(defaultRoutingGroup).stream()
-                    .findFirst()
-                    .map(ProxyBackendConfiguration::getProxyTo)
-                    .orElseThrow(() -> new IllegalStateException("No active backends available for default routing group: " + defaultRoutingGroup));
+            return findProxyToForCoordinatorId(queryId).orElse(null);
         }
         return backend;
     }
 
-    /// Attempts to look up the routing group associated with the query id from query history table
-    private String findRoutingGroupForUnknownQueryId(String queryId)
+    /// Finds the `proxyTo` of the Trino cluster that runs a query by the coordinator ID at the end of
+    /// the query ID. The map is filled by the `INFO_API` health check for Trino 477 and later, so it
+    /// is at most one monitor `taskDelay` old. The routing group and external URL come from the
+    /// configuration of the Trino cluster with that `proxyTo`, like for any other known query ID.
+    private Optional<String> findProxyToForCoordinatorId(String queryId)
     {
-        return queryHistoryManager.getRoutingGroupForQueryId(queryId);
-    }
-
-    /// Attempts to look up the external url associated with the query id from query history table
-    private String findExternalUrlForUnknownQueryId(String queryId)
-    {
-        return queryHistoryManager.getExternalUrlForQueryId(queryId);
+        int separator = queryId.lastIndexOf('_');
+        if (separator < 0) {
+            return Optional.empty();
+        }
+        Optional<String> proxyTo = Optional.ofNullable(coordinatorIdToProxyTo.get(queryId.substring(separator + 1)));
+        proxyTo.ifPresent(url -> log.debug("Routing query [%s] to Trino cluster [%s] by its coordinator ID", queryId, url));
+        return proxyTo;
     }
 
     private LoadingCache<String, String> buildCache(Function<String, String> loader)
