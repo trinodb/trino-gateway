@@ -17,11 +17,16 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.trino.gateway.ha.HaGatewayLauncher;
 import io.trino.gateway.ha.HaGatewayTestUtils;
+import io.trino.gateway.ha.clustermonitor.ClusterStats;
+import io.trino.gateway.ha.clustermonitor.TrinoStatus;
 import io.trino.gateway.ha.config.HaGatewayConfiguration;
+import io.trino.gateway.ha.config.ProxyBackendConfiguration;
 import io.trino.gateway.ha.config.RoutingRulesConfiguration;
 import io.trino.gateway.ha.config.RulesType;
 import io.trino.gateway.ha.domain.Result;
 import io.trino.gateway.ha.domain.RoutingRule;
+import io.trino.gateway.ha.domain.request.QueryDistributionRequest;
+import io.trino.gateway.ha.domain.response.DistributionResponse;
 import io.trino.gateway.ha.router.BackendStateManager;
 import io.trino.gateway.ha.router.GatewayBackendManager;
 import io.trino.gateway.ha.router.QueryHistoryManager;
@@ -45,7 +50,9 @@ import java.util.List;
 
 import static io.trino.gateway.ha.util.TestcontainersUtils.createPostgreSqlContainer;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 @Testcontainers
 @TestInstance(Lifecycle.PER_CLASS)
@@ -124,5 +131,47 @@ final class TestGatewayWebAppResource
                 new RoutingRule("airflow", null, null, List.of("result.put(\"routingGroup\", \"etl\")"), "true"));
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(((Result<?>) response.getEntity()).getMsg()).isEqualTo("Routing rules are managed by an external service");
+    }
+
+    @Test
+    void testGetDistributionWithQueryHistoryOfUnknownBackend()
+    {
+        ProxyBackendConfiguration backend = new ProxyBackendConfiguration();
+        backend.setName("trino-1");
+        backend.setProxyTo("http://trino-1:8080");
+        backend.setActive(true);
+        GatewayBackendManager backendManager = mock(GatewayBackendManager.class);
+        when(backendManager.getAllBackends()).thenReturn(List.of(backend));
+        BackendStateManager backendStateManager = mock(BackendStateManager.class);
+        when(backendStateManager.getBackendState(backend)).thenReturn(ClusterStats.builder("trino-1").trinoStatus(TrinoStatus.HEALTHY).build());
+        // The second backend URL belongs to a backend that was removed, or whose URL changed
+        QueryHistoryManager queryHistoryManager = mock(QueryHistoryManager.class);
+        when(queryHistoryManager.findDistribution(anyLong())).thenReturn(List.of(
+                lineChart("http://trino-1:8080", 3),
+                lineChart("http://trino-old:8080", 2)));
+        GatewayWebAppResource resource = new GatewayWebAppResource(
+                backendManager,
+                queryHistoryManager,
+                backendStateManager,
+                mock(RoutingRulesManager.class),
+                new HaGatewayConfiguration());
+
+        jakarta.ws.rs.core.Response response = resource.getDistribution(new QueryDistributionRequest(1));
+        assertThat(response.getStatus()).isEqualTo(200);
+        DistributionResponse distribution = (DistributionResponse) ((Result<?>) response.getEntity()).getData();
+        assertThat(distribution.getLineChart()).containsOnlyKeys("trino-1", "http://trino-old:8080");
+        assertThat(distribution.getDistributionChart())
+                .extracting(DistributionResponse.DistributionChart::getName)
+                .containsExactlyInAnyOrder("trino-1", "http://trino-old:8080");
+        assertThat(distribution.getTotalQueryCount()).isEqualTo(5);
+    }
+
+    private static DistributionResponse.LineChart lineChart(String backendUrl, long queryCount)
+    {
+        DistributionResponse.LineChart lineChart = new DistributionResponse.LineChart();
+        lineChart.setBackendUrl(backendUrl);
+        lineChart.setQueryCount(queryCount);
+        lineChart.setEpochMillis(0L);
+        return lineChart;
     }
 }
