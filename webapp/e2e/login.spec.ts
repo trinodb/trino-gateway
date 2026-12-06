@@ -1,4 +1,4 @@
-import { expect, login, test } from './fixtures'
+import { expect, login, removeExpectedError, test } from './fixtures'
 
 test.describe('login', () => {
   test('signs in with the form and lands on the dashboard', async ({ page, api }) => {
@@ -48,10 +48,23 @@ test.describe('login', () => {
       await expect(page.getByText('Authentication failed.')).toBeVisible()
       await expect(page.getByPlaceholder('Input username')).toBeVisible()
 
-      // The browser logs the 403 response of the failed login as a console error
-      const expectedError = browserErrors.findIndex((error) => error.includes('status of 403'))
-      expect(expectedError).toBeGreaterThanOrEqual(0)
-      browserErrors.splice(expectedError, 1)
+      removeExpectedError(browserErrors, 'status of 403')
+    })
+  })
+
+  test.describe('with wrong credentials rejected without a message', () => {
+    test.use({ mockOptions: { overrides: { '/login': (route) => route.fulfill({ status: 401, body: '' }) } } })
+
+    test('shows that the login failed', async ({ page, browserErrors }) => {
+      await page.goto('./')
+      await page.getByPlaceholder('Input username').fill('admin')
+      await page.getByPlaceholder('Input password').fill('wrong')
+      await page.getByRole('button', { name: 'Sign in' }).click()
+
+      await expect(page.getByText('Sign in failed, check the username and password')).toBeVisible()
+      await expect(page.getByPlaceholder('Input username')).toBeVisible()
+
+      removeExpectedError(browserErrors, 'status of 401')
     })
   })
 

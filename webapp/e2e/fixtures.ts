@@ -228,6 +228,14 @@ export const test = base.extend<Fixtures>({
 
 export { expect }
 
+// The browser logs a failed response or request as a console error. Removes the expected one,
+// so that only unexpected errors fail the test.
+export function removeExpectedError(browserErrors: string[], text: string) {
+  const expectedError = browserErrors.findIndex((error) => error.includes(text))
+  expect(expectedError).toBeGreaterThanOrEqual(0)
+  browserErrors.splice(expectedError, 1)
+}
+
 export async function login(page: Page, username = 'admin') {
   await page.goto('./')
   await page.getByPlaceholder('Input username').fill(username)
