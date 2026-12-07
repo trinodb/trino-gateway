@@ -114,9 +114,9 @@ final class TestRoutingAPI
                         .addHeader("Content-Type", "application/json")
                         .post(requestBody)
                         .build();
-        Response response = httpClient.newCall(request).execute();
-
-        assertThat(response.code()).isEqualTo(200);
+        try (Response response = httpClient.newCall(request).execute()) {
+            assertThat(response.code()).isEqualTo(200);
+        }
 
         // Fetch the routing rules to see if the update was successful
         Request request2 =
@@ -133,7 +133,7 @@ final class TestRoutingAPI
         JsonCodec<RoutingRule[]> responseCodec = JsonCodec.jsonCodec(RoutingRule[].class);
         RoutingRule[] routingRules = responseCodec.fromJson(dataNode.toString());
 
-        assertThat(response.code()).isEqualTo(200);
+        assertThat(response2.code()).isEqualTo(200);
         assertThat(routingRules[0].name()).isEqualTo("airflow");
         assertThat(routingRules[0].description()).isEqualTo("if query from airflow, route to adhoc group");
         assertThat(routingRules[0].priority()).isEqualTo(0);
@@ -148,7 +148,7 @@ final class TestRoutingAPI
                 .addHeader("Content-Type", "application/json")
                 .post(requestBody3)
                 .build();
-        httpClient.newCall(request3).execute();
+        httpClient.newCall(request3).execute().close();
     }
 
     @Test

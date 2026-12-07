@@ -165,8 +165,9 @@ public class HaGatewayTestUtils
                         .url("http://localhost:" + routerPort + "/entity?entityType=GATEWAY_BACKEND")
                         .post(requestBody)
                         .build();
-        Response response = httpClient.newCall(request).execute();
-        assertThat(response.isSuccessful()).isTrue();
+        try (Response response = httpClient.newCall(request).execute()) {
+            assertThat(response.isSuccessful()).isTrue();
+        }
         verifyTrinoStatus(routerPort, name);
     }
 
