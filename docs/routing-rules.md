@@ -574,3 +574,41 @@ actions:
       result.put(\"routingGroup\", \"etl\")
     }"
 ```
+
+#### Reject query submissions
+
+A rule can reject query submissions instead of routing them, for example to
+stop a runaway script or a misconfigured tool from using cluster resources.
+Set the `rejectReason` key in `result` to the message the client receives:
+
+```yaml
+---
+name: "reject etl-bot"
+description: "stop query submissions from etl-bot while its owner fixes it"
+priority: 100
+condition: 'trinoRequestUser.userExistsAndEquals("etl-bot")'
+actions:
+  - 'result.put("rejectReason", "Queries from etl-bot are paused, contact the administrators")'
+```
+
+When `rejectReason` is set, Trino Gateway answers a query submission, a `POST`
+to a statement path, with HTTP 400 and the message as plain text. A client
+error is not retried, and the request never reaches a Trino cluster. The
+rejection applies even if a rule also sets a `routingGroup`. Every other
+request, such as polling or cancelling a running query, is routed as usual,
+so queries already running are not affected.
+
+`trinoRequestUser.userExistsAndEquals` matches the user from the
+`X-Trino-User` header and from the `Authorization` header, so it also covers
+clients that only send credentials. It requires
+`requestAnalyzerConfig.analyzeRequest = true`.
+
+An external routing service rejects requests by returning `errors` with
+`propagateErrors` set to `true`.
+
+!!! warning "Not access control"
+    Rules match the user, source, and other properties that the client claims in
+    the request. Trino Gateway does not authenticate proxied requests, so a client
+    can avoid a reject rule, for example by sending a different `X-Trino-User`
+    header or by connecting to a Trino cluster directly. Use Trino access control
+    to restrict what an authenticated user can do.

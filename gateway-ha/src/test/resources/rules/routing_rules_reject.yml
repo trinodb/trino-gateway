@@ -1,0 +1,14 @@
+---
+name: "default"
+description: "route everything to the adhoc group"
+priority: 0
+condition: "true"
+actions:
+  - "result.put(FileBasedRoutingGroupSelector.RESULTS_ROUTING_GROUP_KEY, \"adhoc\")"
+---
+name: "reject etl-bot"
+description: "stop query submissions from etl-bot"
+priority: 100
+condition: "trinoRequestUser.userExistsAndEquals(\"etl-bot\")"
+actions:
+  - "result.put(FileBasedRoutingGroupSelector.RESULTS_REJECT_REASON_KEY, \"Queries from etl-bot are paused\")"

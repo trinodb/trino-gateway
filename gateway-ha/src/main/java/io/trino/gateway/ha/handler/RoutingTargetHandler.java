@@ -110,6 +110,14 @@ public class RoutingTargetHandler
         RoutingSelectorResponse routingDestination = routingGroupSelector.findRoutingDestination(request);
         String user = request.getHeader(USER_HEADER);
 
+        if (!isNullOrEmpty(routingDestination.rejectReason()) && isStatementSubmission(request)) {
+            log.info("Rejecting query submission from user [%s]: %s", user, routingDestination.rejectReason());
+            throw new WebApplicationException(Response.status(Response.Status.BAD_REQUEST)
+                    .type(TEXT_PLAIN_TYPE)
+                    .entity(routingDestination.rejectReason())
+                    .build());
+        }
+
         String routingGroup = routingDestination.routingGroup();
         if (isNullOrEmpty(routingGroup)) {
             if (!unmatchedRequestFallbackEnabled && isStatementSubmission(request)) {
