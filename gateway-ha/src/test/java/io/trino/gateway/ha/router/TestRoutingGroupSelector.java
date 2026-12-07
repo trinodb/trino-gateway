@@ -17,6 +17,7 @@ import com.google.common.collect.ImmutableSet;
 import io.airlift.compress.v3.zstd.ZstdCompressor;
 import io.airlift.units.Duration;
 import io.trino.gateway.ha.config.RequestAnalyzerConfig;
+import io.trino.gateway.ha.router.schema.RoutingSelectorResponse;
 import io.trino.gateway.ha.util.QueryRequestMock;
 import io.trino.sql.tree.QualifiedName;
 import jakarta.servlet.http.HttpServletRequest;
@@ -47,6 +48,7 @@ import java.util.stream.Stream;
 import static com.google.common.io.BaseEncoding.base64Url;
 import static io.trino.gateway.ha.handler.HttpUtils.TRINO_QUERY_PROPERTIES;
 import static io.trino.gateway.ha.router.RoutingGroupSelector.ROUTING_GROUP_HEADER;
+import static io.trino.gateway.ha.router.TrinoRequestUser.TRINO_USER_HEADER_NAME;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.concurrent.TimeUnit.HOURS;
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
@@ -115,6 +117,46 @@ final class TestRoutingGroupSelector
                 .getHttpServletRequest();
         String routingGroup = routingGroupSelector.findRoutingDestination(mockRequest).routingGroup();
         assertThat(routingGroup).isEqualTo("etl");
+    }
+
+    @Test
+    void testRejectReasonForMatchedUser()
+    {
+        RoutingGroupSelector routingGroupSelector =
+                RoutingGroupSelector.byRoutingRulesEngine(
+                        "src/test/resources/rules/routing_rules_reject.yml",
+                        oneHourRefreshPeriod,
+                        requestAnalyzerConfig);
+
+        String encodedUsernamePassword = Base64.getEncoder().encodeToString("etl-bot:secret".getBytes(UTF_8));
+        HttpServletRequest mockRequest = new QueryRequestMock()
+                .httpHeader("Authorization", "Basic " + encodedUsernamePassword)
+                .requestAnalyzerConfig(requestAnalyzerConfig)
+                .getHttpServletRequest();
+
+        RoutingSelectorResponse response = routingGroupSelector.findRoutingDestination(mockRequest);
+
+        assertThat(response.rejectReason()).isEqualTo("Queries from etl-bot are paused");
+    }
+
+    @Test
+    void testNoRejectReasonForOtherUser()
+    {
+        RoutingGroupSelector routingGroupSelector =
+                RoutingGroupSelector.byRoutingRulesEngine(
+                        "src/test/resources/rules/routing_rules_reject.yml",
+                        oneHourRefreshPeriod,
+                        requestAnalyzerConfig);
+
+        HttpServletRequest mockRequest = new QueryRequestMock()
+                .httpHeader(TRINO_USER_HEADER_NAME, "will")
+                .requestAnalyzerConfig(requestAnalyzerConfig)
+                .getHttpServletRequest();
+
+        RoutingSelectorResponse response = routingGroupSelector.findRoutingDestination(mockRequest);
+
+        assertThat(response.rejectReason()).isNull();
+        assertThat(response.routingGroup()).isEqualTo("adhoc");
     }
 
     @Test

@@ -21,12 +21,18 @@ import java.util.Map;
 /// Response from the routing service that includes:
 /// - routingGroup: The target routing group for the request (Optional)
 /// - externalHeaders: Headers that can be set in the request (Currently can only be set in ExternalRoutingGroupSelector)
-public record RoutingSelectorResponse(@Nullable String routingGroup, Map<String, String> externalHeaders)
+/// - rejectReason: When set, a query submission is rejected with this message instead of being routed (Optional)
+public record RoutingSelectorResponse(@Nullable String routingGroup, Map<String, String> externalHeaders, @Nullable String rejectReason)
         implements RoutingGroupResponse
 {
     public RoutingSelectorResponse
     {
         externalHeaders = ImmutableMap.copyOf(externalHeaders);
+    }
+
+    public RoutingSelectorResponse(String routingGroup, Map<String, String> externalHeaders)
+    {
+        this(routingGroup, externalHeaders, null);
     }
 
     public RoutingSelectorResponse(String routingGroup)

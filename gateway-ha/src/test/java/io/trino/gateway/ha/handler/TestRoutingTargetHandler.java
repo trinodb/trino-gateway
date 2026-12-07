@@ -27,6 +27,7 @@ import io.trino.gateway.ha.router.OAuth2RoutingStore;
 import io.trino.gateway.ha.router.RoutingGroupSelector;
 import io.trino.gateway.ha.router.RoutingManager;
 import io.trino.gateway.ha.router.schema.ExternalRouterResponse;
+import io.trino.gateway.ha.router.schema.RoutingSelectorResponse;
 import io.trino.gateway.proxyserver.MultiReadHttpServletRequest;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.ws.rs.HttpMethod;
@@ -495,6 +496,33 @@ class TestRoutingTargetHandler
                 .isInstanceOfSatisfying(WebApplicationException.class, e -> assertThat(e.getResponse().getStatus()).isEqualTo(503));
     }
 
+    @Test
+    void testRejectReasonRejectsStatementSubmissionEvenWithRoutingGroup()
+    {
+        RoutingTargetHandler handler = createHandler(_ -> new RoutingSelectorResponse("test-group", ImmutableMap.of(), "Queries from etl-bot are paused"));
+
+        assertThatThrownBy(() -> handler.resolveRouting(prepareStatementSubmission()))
+                .isInstanceOfSatisfying(WebApplicationException.class, e -> {
+                    assertThat(e.getResponse().getStatus()).isEqualTo(400);
+                    assertThat(e.getResponse().getEntity()).isEqualTo("Queries from etl-bot are paused");
+                });
+        verify(routingManager, never()).provideBackendConfiguration(any(), any());
+    }
+
+    @Test
+    void testRejectReasonIgnoredForNonSubmissionRequest()
+    {
+        RoutingTargetHandler handler = createHandler(_ -> new RoutingSelectorResponse("test-group", ImmutableMap.of(), "Queries from etl-bot are paused"));
+
+        HttpServletRequest pollRequest = Mockito.mock(HttpServletRequest.class);
+        when(pollRequest.getMethod()).thenReturn(HttpMethod.GET);
+        when(pollRequest.getRequestURI()).thenReturn("/v1/statement/queued/20240101_000000_00001_aaaaa/token/1");
+
+        RoutingTargetResponse result = handler.resolveRouting(pollRequest);
+
+        assertThat(result.routingDestination().routingGroup()).isEqualTo("test-group");
+    }
+
     private static HttpServletRequest prepareStatementSubmission()
     {
         HttpServletRequest mockRequest = Mockito.mock(HttpServletRequest.class);
@@ -510,6 +538,11 @@ class TestRoutingTargetHandler
                 Mockito.mock(OAuth2RoutingStore.class),
                 RoutingGroupSelector.byRoutingExternal(httpClient, gatewayConfig.getRoutingRules().getRulesExternalConfiguration(), gatewayConfig.getRequestAnalyzerConfig()),
                 gatewayConfig);
+    }
+
+    private RoutingTargetHandler createHandler(RoutingGroupSelector routingGroupSelector)
+    {
+        return new RoutingTargetHandler(routingManager, Mockito.mock(OAuth2RoutingStore.class), routingGroupSelector, config);
     }
 
     private RoutingTargetHandler createHandlerWithPropagateErrorsTrue()

@@ -42,6 +42,7 @@ public class FileBasedRoutingGroupSelector
 {
     private static final Logger log = Logger.get(FileBasedRoutingGroupSelector.class);
     public static final String RESULTS_ROUTING_GROUP_KEY = "routingGroup";
+    public static final String RESULTS_REJECT_REASON_KEY = "rejectReason";
 
     private static final ObjectMapper yamlReader = new ObjectMapper(new YAMLFactory());
 
@@ -80,7 +81,7 @@ public class FileBasedRoutingGroupSelector
                 rule.evaluateAction(result, data, state);
             }
         });
-        return new RoutingSelectorResponse(result.get(RESULTS_ROUTING_GROUP_KEY));
+        return new RoutingSelectorResponse(result.get(RESULTS_ROUTING_GROUP_KEY), ImmutableMap.of(), result.get(RESULTS_REJECT_REASON_KEY));
     }
 
     public List<RoutingRule> readRulesFromPath(Path rulesPath)
