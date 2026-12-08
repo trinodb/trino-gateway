@@ -575,7 +575,7 @@ actions:
     }"
 ```
 
-#### Reject query submissions
+### Reject query submissions
 
 A rule can reject query submissions instead of routing them, for example to
 stop a runaway script or a misconfigured tool from using cluster resources.
@@ -598,9 +598,10 @@ rejection applies even if a rule also sets a `routingGroup`. Every other
 request, such as polling or cancelling a running query, is routed as usual,
 so queries already running are not affected.
 
-`trinoRequestUser.userExistsAndEquals` matches the user from the
-`X-Trino-User` header and from the `Authorization` header, so it also covers
-clients that only send credentials. It requires
+`trinoRequestUser.userExistsAndEquals` matches the user that Trino Gateway
+resolves from the request: the client certificate, then the `X-Trino-User`
+header, then the `Authorization` header. It also covers clients that only send
+credentials. It requires
 `requestAnalyzerConfig.analyzeRequest = true`.
 
 An external routing service rejects requests by returning `errors` with
