@@ -26,6 +26,7 @@ import io.trino.gateway.ha.router.OAuth2RoutingStore;
 import io.trino.gateway.ha.router.OAuth2RoutingUtils;
 import io.trino.gateway.ha.router.RoutingGroupSelector;
 import io.trino.gateway.ha.router.RoutingManager;
+import io.trino.gateway.ha.router.TrinoRequestUser;
 import io.trino.gateway.ha.router.schema.RoutingSelectorResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.ws.rs.HttpMethod;
@@ -37,6 +38,7 @@ import java.util.List;
 import java.util.Optional;
 
 import static com.google.common.base.Strings.isNullOrEmpty;
+import static io.trino.gateway.ha.handler.HttpUtils.TRINO_REQUEST_USER;
 import static io.trino.gateway.ha.handler.HttpUtils.USER_HEADER;
 import static io.trino.gateway.ha.handler.ProxyUtils.buildUriWithNewCluster;
 import static io.trino.gateway.ha.handler.ProxyUtils.extractQueryIdIfPresent;
@@ -101,7 +103,10 @@ public class RoutingTargetHandler
         String user = request.getHeader(USER_HEADER);
 
         if (!isNullOrEmpty(routingDestination.rejectReason()) && isStatementSubmission(request)) {
-            log.info("Rejecting query submission from user [%s]: %s", user, routingDestination.rejectReason());
+            String resolvedUser = Optional.ofNullable((TrinoRequestUser) request.getAttribute(TRINO_REQUEST_USER))
+                    .flatMap(TrinoRequestUser::getUser)
+                    .orElse(user);
+            log.debug("Rejecting query submission from user [%s]: %s", resolvedUser, routingDestination.rejectReason());
             throw new WebApplicationException(Response.status(Response.Status.BAD_REQUEST)
                     .type(TEXT_PLAIN_TYPE)
                     .entity(routingDestination.rejectReason())
