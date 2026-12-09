@@ -33,7 +33,7 @@ export default defineConfig((mode: ConfigEnv) => {
             if (/[\\/]node_modules[\\/]@douyinfe[\\/]/.test(id)) {
               return 'semi';
             }
-            if (/[\\/]node_modules[\\/](react|react-dom|react-router|react-router-dom|scheduler)[\\/]/.test(id)) {
+            if (/[\\/]node_modules[\\/](react|react-dom|react-is|react-router|react-router-dom|scheduler|use-sync-external-store)[\\/]/.test(id)) {
               return 'react';
             }
             return undefined;
