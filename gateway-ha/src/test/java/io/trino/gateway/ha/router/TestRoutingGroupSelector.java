@@ -137,6 +137,7 @@ final class TestRoutingGroupSelector
         RoutingSelectorResponse response = routingGroupSelector.findRoutingDestination(mockRequest);
 
         assertThat(response.rejectReason()).isEqualTo("Queries from etl-bot are paused");
+        assertThat(response.routingGroup()).isEqualTo("adhoc");
     }
 
     @Test

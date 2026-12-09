@@ -514,6 +514,7 @@ class TestRoutingTargetHandler
     {
         RoutingTargetHandler handler = createHandler(_ -> new RoutingSelectorResponse("test-group", ImmutableMap.of(), "Queries from etl-bot are paused"));
 
+        // The query ID is unknown to the routing manager, so the poll reaches the routing rules
         HttpServletRequest pollRequest = Mockito.mock(HttpServletRequest.class);
         when(pollRequest.getMethod()).thenReturn(HttpMethod.GET);
         when(pollRequest.getRequestURI()).thenReturn("/v1/statement/queued/20240101_000000_00001_aaaaa/token/1");
