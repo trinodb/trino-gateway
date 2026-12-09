@@ -67,7 +67,7 @@ export class ClientApi {
       });
     if ((res.status === 401 || res.status === 403) && url === '/login') {
       // A failed login is not an expired session, so show the message from the server
-      await this.httpErrorHandler(res);
+      await this.httpErrorHandler(res, Locale.Auth.LoginFailed);
     }
     else if (res.status === 401) {
       this.authErrorHandler()
@@ -162,9 +162,9 @@ export class ClientApi {
   }
   // The server only sends a message for the errors it handles. For others, such as an
   // unhandled exception, the status tells more than a message about the network.
-  private async httpErrorHandler(res: Response): Promise<never> {
+  private async httpErrorHandler(res: Response, fallback = Locale.Error.Http(res.status)): Promise<never> {
     const resJson = await res.json().catch(() => ({}));
-    return this.serverErrorHandler(resJson.msg || Locale.Error.Http(res.status));
+    return this.serverErrorHandler(resJson.msg || fallback);
   }
 
   // fetch only rejects when no response arrives, for example when the server is down

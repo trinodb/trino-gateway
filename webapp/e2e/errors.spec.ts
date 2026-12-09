@@ -36,6 +36,19 @@ test.describe('errors', () => {
     })
   })
 
+  test.describe('when a request is rejected without a message', () => {
+    test.use({ mockOptions: { overrides: { '/webapp/getAllBackends': (route: Route) => route.fulfill({ status: 404, body: '' }) } } })
+
+    test('shows the HTTP status without pointing to the log', async ({ page, browserErrors }) => {
+      await login(page)
+      await page.getByRole('link', { name: 'Cluster' }).click()
+
+      await expect(page.getByText('The request failed with HTTP status 404', { exact: true })).toBeVisible()
+
+      removeExpectedError(browserErrors, 'status of 404')
+    })
+  })
+
   test.describe('when the server fails with a message', () => {
     test.use({
       mockOptions: {
