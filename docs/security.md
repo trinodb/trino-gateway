@@ -68,7 +68,7 @@ each hostname, so the Trino web UI on the other hostname cannot read it.
 Hostnames under the same parent domain, such as `gateway-admin.example.com` and
 `trino.example.com`, can still set cookies for each other, so for full
 separation use different registrable domains, such as `example.net` and
-`example.com` in the list above. With
+`example.com` in the preceding list. With
 [OAuth authentication](#oauthopenidconnect), use the hostname of the Trino
 Gateway web UI in `redirectUrl` and `redirectWebUrl`.
 
