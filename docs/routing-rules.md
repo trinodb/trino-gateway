@@ -600,8 +600,8 @@ so queries already running are not affected.
 
 `trinoRequestUser.userExistsAndEquals` matches the user that Trino Gateway
 resolves from the request: the client certificate, then the `X-Trino-User`
-header, then the `Authorization` header. It also covers clients that only send
-credentials. It requires
+header, then the `Authorization` header, then the UI cookie. It also covers
+clients that only send credentials. It requires
 `requestAnalyzerConfig.analyzeRequest = true`.
 
 An external routing service rejects requests by returning `errors` with
