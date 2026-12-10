@@ -32,6 +32,36 @@ test.describe('navigation', () => {
     await expect(page.getByRole('gridcell', { name: 'trino-1', exact: true })).toBeVisible()
   })
 
+  test('reloads once when a page of the previous build is gone after an upgrade', async ({ page, browserErrors }) => {
+    await login(page)
+    let loads = 0
+    page.on('load', () => loads++)
+    // The page of the old build is gone until the reload loads the new build
+    await page.route('**/assets/history-*.js', (route) => loads === 0 ? route.fulfill({ status: 404 }) : route.continue())
+
+    await page.getByRole('link', { name: 'History' }).click()
+
+    await expect(page).toHaveURL(/#\/history$/)
+    await expect(page.getByText('20260115_100000_00001_abcde')).toBeVisible()
+    expect(loads).toBe(1)
+    expect(browserErrors.length).toBeGreaterThan(0)
+    expect(browserErrors.every((error) => error.includes('status of 404'))).toBe(true)
+    browserErrors.length = 0
+  })
+
+  test('does not reload in a loop when a page is missing', async ({ page, browserErrors }) => {
+    await login(page)
+    let loads = 0
+    page.on('load', () => loads++)
+    await page.route('**/assets/history-*.js', (route) => route.fulfill({ status: 404 }))
+
+    await page.getByRole('link', { name: 'History' }).click()
+
+    await expect(page.getByText('Oops, something went wrong!')).toBeVisible()
+    expect(loads).toBe(1)
+    browserErrors.length = 0
+  })
+
   test('cycles the theme', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'light' })
     await login(page)
