@@ -117,7 +117,7 @@ final class TestGatewayWebAppResource
                 mock(GatewayBackendManager.class),
                 mock(QueryHistoryManager.class),
                 mock(BackendStateManager.class),
-                mock(RoutingRulesManager.class),
+                new RoutingRulesResourceHandler(mock(RoutingRulesManager.class), configuration),
                 configuration);
 
         jakarta.ws.rs.core.Response response = resource.updateRoutingRules(
