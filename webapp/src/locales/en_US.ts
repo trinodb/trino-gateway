@@ -1,6 +1,10 @@
 const en_US = {
   Error: {
     Network: "The network has wandered off, try again later",
+    // A 4xx response is not an error of the gateway, so there is nothing about it in the log
+    Http: (status: number) => status >= 500
+      ? `The request failed with HTTP status ${status}, see the Trino Gateway log for details`
+      : `The request failed with HTTP status ${status}`,
   },
   Dashboard: {
     QPH: "QPH",
@@ -57,6 +61,7 @@ const en_US = {
     SelectMethod: "Select an authentication method",
     NoneAuthTip: "Password not allowed",
     LoginSuccess: "Login success",
+    LoginFailed: "Sign in failed, check the username and password",
     Expiration: "Login has expired, please log in again",
     Forbidden: "You do not have permission for this action",
     LogoutSuccess: "Logout success",

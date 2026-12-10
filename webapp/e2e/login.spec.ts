@@ -55,6 +55,24 @@ test.describe('login', () => {
     })
   })
 
+  test.describe('with wrong credentials rejected without a message', () => {
+    test.use({ mockOptions: { overrides: { '/login': (route) => route.fulfill({ status: 401, body: '' }) } } })
+
+    test('shows that the login failed', async ({ page, browserErrors }) => {
+      await page.goto('./')
+      await page.getByPlaceholder('Input username').fill('admin')
+      await page.getByPlaceholder('Input password').fill('wrong')
+      await page.getByRole('button', { name: 'Sign in' }).click()
+
+      await expect(page.getByText('Sign in failed, check the username and password')).toBeVisible()
+      await expect(page.getByPlaceholder('Input username')).toBeVisible()
+
+      const expectedError = browserErrors.findIndex((error) => error.includes('status of 401'))
+      expect(expectedError).toBeGreaterThanOrEqual(0)
+      browserErrors.splice(expectedError, 1)
+    })
+  })
+
   test('logs out and returns to the login form', async ({ page, api }) => {
     await login(page)
     await page.locator('header').getByRole('button').last().hover()
