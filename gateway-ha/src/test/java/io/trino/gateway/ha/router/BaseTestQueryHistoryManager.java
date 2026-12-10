@@ -326,6 +326,38 @@ abstract class BaseTestQueryHistoryManager
     }
 
     @Test
+    void testSkipsBackendLookupWhileWriteBufferHoldsRecords()
+    {
+        QueryHistoryDao delegate = mock(QueryHistoryDao.class);
+        stubInsertThenSucceed(delegate, new ConnectionException(new SQLException("network error", "08006")));
+        when(delegate.findBackendUrlByQueryId("recovered_query")).thenReturn(BACKEND_URL);
+
+        HaQueryHistoryManager manager = createBufferingManager(delegate, config, new Duration(1, HOURS));
+        try {
+            // Buffer is empty initially, so lookup queries the database normally
+            assertThat(manager.getBackendForQueryId("recovered_query")).isEqualTo(BACKEND_URL);
+            verify(delegate, times(1)).findBackendUrlByQueryId("recovered_query");
+
+            // Simulate DB failure on write so an entry enters the write buffer
+            manager.submitQueryDetail(createQueryDetail());
+
+            // While the write buffer holds records, lookup skips the database and returns null
+            assertThat(manager.getBackendForQueryId("unknown_query")).isNull();
+            verify(delegate, never()).findBackendUrlByQueryId("unknown_query");
+
+            // Flush buffered entry on stop (simulating DB recovery)
+            manager.stop();
+
+            // Once buffer is empty again, database lookups resume
+            assertThat(manager.getBackendForQueryId("recovered_query")).isEqualTo(BACKEND_URL);
+            verify(delegate, times(2)).findBackendUrlByQueryId("recovered_query");
+        }
+        finally {
+            manager.stop();
+        }
+    }
+
+    @Test
     void testRethrowsNonConnectionException()
     {
         QueryHistoryDao delegate = mock(QueryHistoryDao.class);
