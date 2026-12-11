@@ -132,12 +132,12 @@ are completed they will start as expected.
 ### Query history write buffer
 
 By default, Trino Gateway writes a query history record to the database as part
-of routing each query, and the write fails when the database is unavailable.
-Configure the write buffer to keep routing queries during a temporary database
-outage. A query history record that fails to write because of a connection
-problem is buffered in memory. A background task retries writing all buffered
-records at every `flushInterval`, so they are persisted shortly after the
-database is reachable again.
+of routing each query. When the database is unavailable, the query is still
+routed, but the record is lost. Configure the write buffer to preserve the
+records during a temporary database outage. A query history record that fails
+to write because of a connection problem is buffered in memory. A background
+task retries writing all buffered records at every `flushInterval`, so they are
+persisted shortly after the database is reachable again.
 
 ```yaml
 writeBuffer:
