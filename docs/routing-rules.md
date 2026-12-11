@@ -298,6 +298,35 @@ collation of MySQL, names are compared case-insensitively, so for example
 `airflow` and `Airflow` cannot both exist. Use names that differ in more than
 case to keep the rules portable between databases.
 
+Users with the `ADMIN` role can add, edit, and delete rules on the
+**Routing rules** page of the Trino Gateway UI, or with the following API
+endpoints. These work for both `FILE` and `DATABASE` rules. Rules that are not
+valid, as described above, are rejected with the same reason the
+**Routing rules** page would show. This check does not run
+the rule, so a rule that compiles but fails when evaluated, for example a
+condition that does not return a boolean, is still saved. At routing time,
+a rule that throws fails the request, as it always has, so a rule can throw
+on purpose to reject a query. The first failure of each rule is logged as a
+warning; later failures of the same rule are logged at debug level until the
+rule changes. Until then, the **Routing rules** page marks the rule with
+**Errors** and shows the first error. The rule stays active, because it still
+applies to the requests it does not fail on. This reflects the requests
+handled by the replica serving the page.
+
+| Endpoint                          | Body                                  |
+|-----------------------------------|---------------------------------------|
+| `POST /webapp/createRoutingRule`  | A rule; fails if the name exists      |
+| `POST /webapp/updateRoutingRules` | A rule; fails if the name is unknown  |
+| `POST /webapp/deleteRoutingRule`  | `{"name": "..."}`                     |
+
+Each endpoint returns the full list of rules on success. On failure, the
+response body has a non-200 `code` and the reason in `msg`. If the change is
+saved but the rule list cannot be read back afterwards, `code` is 200 and
+`msg` says that the list could not be reloaded. If the change is saved but the
+rules then fail to load, or do not finish loading within 5 seconds, `code` is
+200 and `msg` warns that the rules are not applied. `GET /webapp/getRoutingRulesLoadError` returns the reason of the last
+failed load in `data`, or `null` if the last load succeeded.
+
 Rules can also be managed with SQL against the Trino Gateway database, for
 example:
 

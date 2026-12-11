@@ -36,4 +36,14 @@ public interface RoutingRulesStore
     ///
     /// @throws IllegalArgumentException if no rule with that name exists
     void updateRoutingRule(RoutingRule routingRule);
+
+    /// Add a new routing rule.
+    ///
+    /// @throws IllegalArgumentException if a rule with that name already exists
+    void createRoutingRule(RoutingRule routingRule);
+
+    /// Remove the routing rule with the given name.
+    ///
+    /// @throws IllegalArgumentException if no rule with that name exists
+    void deleteRoutingRule(String name);
 }

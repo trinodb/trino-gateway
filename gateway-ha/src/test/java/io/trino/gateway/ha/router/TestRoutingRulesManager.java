@@ -34,6 +34,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
 import static java.nio.file.StandardCopyOption.REPLACE_EXISTING;
+import static java.util.concurrent.CompletableFuture.completedFuture;
 import static java.util.concurrent.CompletableFuture.failedFuture;
 import static java.util.concurrent.TimeUnit.HOURS;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -43,6 +44,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 final class TestRoutingRulesManager
@@ -229,6 +232,80 @@ final class TestRoutingRulesManager
     }
 
     @Test
+    void testCreateAndDeleteRoutingRuleFile()
+            throws IOException
+    {
+        Path rulesFile = Files.createTempFile("routing_rules", ".yml");
+        Files.copy(Path.of("src/test/resources/rules/routing_rules_update.yml"), rulesFile, REPLACE_EXISTING);
+        try {
+            RoutingRulesManager routingRulesManager = new RoutingRulesManager(new FileRoutingRulesStore(rulesFile.toString()), NO_OP_ENGINE);
+            RoutingRule newRule = new RoutingRule("jupyter", "route jupyter to adhoc", 2, List.of("result.put(\"routingGroup\", \"adhoc\")"), "request.getHeader(\"X-Trino-Source\") == \"jupyter\"");
+
+            assertThat(routingRulesManager.createRoutingRule(newRule)).extracting(RoutingRule::name)
+                    .containsExactly("airflow", "airflow special", "jupyter");
+            assertThat(routingRulesManager.getRoutingRules()).contains(newRule);
+            assertThatThrownBy(() -> routingRulesManager.createRoutingRule(newRule))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("already exists");
+
+            assertThat(routingRulesManager.deleteRoutingRule("airflow")).extracting(RoutingRule::name)
+                    .containsExactly("airflow special", "jupyter");
+            assertThat(routingRulesManager.getRoutingRules()).extracting(RoutingRule::name)
+                    .containsExactly("airflow special", "jupyter");
+            assertThatThrownBy(() -> routingRulesManager.deleteRoutingRule("airflow"))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("not found");
+        }
+        finally {
+            Files.delete(rulesFile);
+        }
+    }
+
+    @Test
+    void testModificationsTriggerSelectorRefresh()
+            throws IOException
+    {
+        Path rulesFile = Files.createTempFile("routing_rules", ".yml");
+        Files.copy(Path.of("src/test/resources/rules/routing_rules_update.yml"), rulesFile, REPLACE_EXISTING);
+        try {
+            RoutingRulesEngine selector = mock(RoutingRulesEngine.class);
+            doReturn(completedFuture(null)).when(selector).triggerRefresh();
+            RoutingRulesManager routingRulesManager = new RoutingRulesManager(new FileRoutingRulesStore(rulesFile.toString()), selector);
+            RoutingRule newRule = new RoutingRule("jupyter", "route jupyter to adhoc", 2, List.of("result.put(\"routingGroup\", \"adhoc\")"), "request.getHeader(\"X-Trino-Source\") == \"jupyter\"");
+
+            routingRulesManager.createRoutingRule(newRule);
+            verify(selector, times(1)).triggerRefresh();
+
+            routingRulesManager.updateRoutingRule(new RoutingRule("jupyter", "route jupyter to etl", 2, List.of("result.put(\"routingGroup\", \"etl\")"), "request.getHeader(\"X-Trino-Source\") == \"jupyter\""));
+            verify(selector, times(2)).triggerRefresh();
+
+            routingRulesManager.deleteRoutingRule("jupyter");
+            verify(selector, times(3)).triggerRefresh();
+
+            // A rule rejected by validation is never written, so there is nothing to refresh
+            RoutingRule invalidRule = new RoutingRule("broken", "", 0, List.of("result.put(\"routingGroup\", \"etl\")"), "request.getHeader(");
+            assertThatThrownBy(() -> routingRulesManager.createRoutingRule(invalidRule))
+                    .isInstanceOf(IllegalArgumentException.class);
+            verify(selector, times(3)).triggerRefresh();
+        }
+        finally {
+            Files.delete(rulesFile);
+        }
+    }
+
+    @Test
+    void testCreateRoutingRuleWithInvalidMvelRejected()
+    {
+        RoutingRulesManager routingRulesManager = new RoutingRulesManager(new FileRoutingRulesStore("src/test/resources/rules/routing_rules_update.yml"), NO_OP_ENGINE);
+        RoutingRule invalidRule = new RoutingRule("broken", "", 0, List.of("result.put(\"routingGroup\", \"etl\")"), "request.getHeader(");
+
+        assertThatThrownBy(() -> routingRulesManager.createRoutingRule(invalidRule))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Invalid MVEL in routing rule 'broken'");
+        assertThat(routingRulesManager.getRoutingRules()).hasSize(2);
+    }
+
+    @Test
     void testRoutingRulesWithStatusMarkRulesThatAreNotApplied()
     {
         RoutingRule valid = new RoutingRule("valid", "", 0, List.of("result.put(\"routingGroup\", \"etl\")"), "true");
@@ -302,6 +379,60 @@ final class TestRoutingRulesManager
             selector.stop();
             Files.delete(rulesFile);
         }
+    }
+
+    @Test
+    void testSavedChangeStillRefreshesWhenReloadFails()
+    {
+        RoutingRule rule = new RoutingRule("new", "", 0, List.of("result.put(\"routingGroup\", \"etl\")"), "true");
+        RoutingRulesStore store = mock(RoutingRulesStore.class);
+        when(store.getRoutingRules()).thenThrow(new RuntimeException("connection reset"));
+        RoutingRulesEngine selector = mock(RoutingRulesEngine.class);
+        doReturn(completedFuture(null)).when(selector).triggerRefresh();
+        RoutingRulesManager routingRulesManager = new RoutingRulesManager(store, selector);
+
+        assertThatThrownBy(() -> routingRulesManager.createRoutingRule(rule))
+                .isInstanceOf(RoutingRulesReloadException.class)
+                .hasMessage("Routing rule 'new' was saved, but reloading the rule list failed: connection reset");
+        verify(selector, times(1)).triggerRefresh();
+    }
+
+    @Test
+    void testInvalidRoutingRuleInputRejected()
+    {
+        RoutingRulesManager routingRulesManager = new RoutingRulesManager(new FileRoutingRulesStore("src/test/resources/rules/routing_rules_update.yml"), NO_OP_ENGINE);
+        List<String> actions = List.of("result.put(\"routingGroup\", \"etl\")");
+
+        assertThatThrownBy(() -> routingRulesManager.createRoutingRule(null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Routing rule is required");
+        assertThatThrownBy(() -> routingRulesManager.createRoutingRule(new RoutingRule(" ", "", 0, actions, "true")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Routing rule name is required");
+        assertThatThrownBy(() -> routingRulesManager.createRoutingRule(new RoutingRule("a".repeat(257), "", 0, actions, "true")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Routing rule name is too long: maximum is 256 bytes");
+        // 86 three-byte characters is 258 bytes, over the limit even though it is only 86 characters
+        assertThatThrownBy(() -> routingRulesManager.createRoutingRule(new RoutingRule("规".repeat(86), "", 0, actions, "true")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Routing rule name is too long: maximum is 256 bytes");
+        assertThatThrownBy(() -> routingRulesManager.updateRoutingRule(new RoutingRule("airflow", "", 0, actions, " ")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Routing rule 'airflow' must have a condition");
+        assertThatThrownBy(() -> routingRulesManager.createRoutingRule(new RoutingRule("no-actions", "", 0, List.of(), "true")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("must have at least one action");
+        assertThatThrownBy(() -> routingRulesManager.createRoutingRule(new RoutingRule("blank-action", "", 0, List.of(" "), "true")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("actions cannot be blank");
+        assertThatThrownBy(() -> routingRulesManager.deleteRoutingRule(null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Routing rule name is required");
+        assertThatThrownBy(() -> routingRulesManager.deleteRoutingRule(""))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Routing rule name is required");
+
+        assertThat(routingRulesManager.getRoutingRules()).hasSize(2);
     }
 
     @Test

@@ -114,6 +114,32 @@ final class TestDatabaseRoutingRulesStore
     }
 
     @Test
+    void testCreateRoutingRule()
+    {
+        RoutingRule rule = new RoutingRule("airflow", "Route airflow queries to ETL", 10, List.of("result.put(\"routingGroup\", \"etl\")"), "true");
+
+        store.createRoutingRule(rule);
+        assertThat(store.getRoutingRules()).containsExactly(rule);
+        assertThatThrownBy(() -> store.createRoutingRule(rule))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("already exists");
+        assertThat(store.getRoutingRules()).containsExactly(rule);
+    }
+
+    @Test
+    void testDeleteRoutingRule()
+    {
+        insertRule("keep", "", 1, "[]", "true");
+        insertRule("remove", "", 2, "[]", "true");
+
+        store.deleteRoutingRule("remove");
+        assertThat(store.getRoutingRules()).extracting(RoutingRule::name).containsExactly("keep");
+        assertThatThrownBy(() -> store.deleteRoutingRule("remove"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("not found");
+    }
+
+    @Test
     void testRulesReturnedInEvaluationOrder()
     {
         insertRule("high", "", 100, "[]", "true");
@@ -149,6 +175,13 @@ final class TestDatabaseRoutingRulesStore
         assertThat(store.readRoutingRules().readErrors())
                 .containsOnlyKeys("bad-json", "not-a-list", "null-action", "json-null")
                 .containsValue("actions is not a JSON array of strings");
+
+        // A bad row must not make writes fail after they are saved
+        RoutingRule newRule = new RoutingRule("new", "", 6, List.of("result.put(\"routingGroup\", \"adhoc\")"), "true");
+        store.createRoutingRule(newRule);
+        assertThat(store.getRoutingRules())
+                .extracting(RoutingRule::name)
+                .containsExactly("airflow", "bad-json", "not-a-list", "null-action", "json-null", "new");
 
         // Replacing the actions clears the read error
         store.updateRoutingRule(new RoutingRule("bad-json", "", 2, List.of("result.put(\"routingGroup\", \"etl\")"), "true"));

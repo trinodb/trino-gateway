@@ -74,6 +74,29 @@ public class FileRoutingRulesStore
                 .collect(toImmutableList()));
     }
 
+    @Override
+    public synchronized void createRoutingRule(RoutingRule routingRule)
+    {
+        List<RoutingRule> currentRoutingRulesList = getRoutingRules();
+        if (containsRule(currentRoutingRulesList, routingRule.name())) {
+            throw new IllegalArgumentException("Routing rule already exists: " + routingRule.name());
+        }
+        writeRoutingRules(ImmutableList.<RoutingRule>builder()
+                .addAll(currentRoutingRulesList)
+                .add(routingRule)
+                .build());
+    }
+
+    @Override
+    public synchronized void deleteRoutingRule(String name)
+    {
+        List<RoutingRule> currentRoutingRulesList = getRoutingRules();
+        requireRuleExists(currentRoutingRulesList, name);
+        writeRoutingRules(currentRoutingRulesList.stream()
+                .filter(rule -> !rule.name().equals(name))
+                .collect(toImmutableList()));
+    }
+
     private void writeRoutingRules(List<RoutingRule> routingRules)
     {
         Path path = Path.of(rulesConfigPath);

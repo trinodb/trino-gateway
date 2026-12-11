@@ -25,6 +25,16 @@ public interface RoutingRulesDao
     @QueryTimeOut(5)
     List<RoutingRuleRecord> findAll();
 
+    @SqlQuery("SELECT COUNT(*) FROM routing_rules WHERE name = :name")
+    int countByName(String name);
+
+    @SqlUpdate(
+            """
+            INSERT INTO routing_rules (name, description, priority, actions, rule_condition)
+            VALUES (:name, :description, :priority, :actions, :condition)
+            """)
+    void create(String name, String description, int priority, String actions, String condition);
+
     @SqlUpdate(
             """
             UPDATE routing_rules
@@ -32,4 +42,7 @@ public interface RoutingRulesDao
             WHERE name = :name
             """)
     int update(String name, String description, int priority, String actions, String condition);
+
+    @SqlUpdate("DELETE FROM routing_rules WHERE name = :name")
+    int delete(String name);
 }

@@ -23,6 +23,7 @@ import io.trino.gateway.ha.persistence.JdbcConnectionManager;
 import io.trino.gateway.ha.persistence.dao.RoutingRuleRecord;
 import io.trino.gateway.ha.persistence.dao.RoutingRulesDao;
 import org.jdbi.v3.core.Jdbi;
+import org.jdbi.v3.core.statement.StatementException;
 
 import java.io.UncheckedIOException;
 import java.util.ArrayList;
@@ -94,6 +95,35 @@ public class DatabaseRoutingRulesStore
                 routingRule.condition());
         if (updated == 0) {
             throw new IllegalArgumentException("Routing rule not found: " + routingRule.name());
+        }
+    }
+
+    @Override
+    public void createRoutingRule(RoutingRule routingRule)
+    {
+        requireNonNull(routingRule, "routingRule is null");
+        try {
+            dao.create(
+                    routingRule.name(),
+                    routingRule.description(),
+                    routingRule.priority(),
+                    toActionsJson(routingRule.actions()),
+                    routingRule.condition());
+        }
+        catch (StatementException e) {
+            if (dao.countByName(routingRule.name()) > 0) {
+                throw new IllegalArgumentException("Routing rule already exists: " + routingRule.name(), e);
+            }
+            throw e;
+        }
+    }
+
+    @Override
+    public void deleteRoutingRule(String name)
+    {
+        requireNonNull(name, "name is null");
+        if (dao.delete(name) == 0) {
+            throw new IllegalArgumentException("Routing rule not found: " + name);
         }
     }
 
