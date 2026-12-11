@@ -263,6 +263,18 @@ A full release process consists a number of steps.
         - **Security** for authentication, authorization, and other security
           changes.
         - **UI** for changes to the web UI.
+    - Reference a security vulnerability with an additional link after the
+      pull request or issue link of the entry. Use the GHSA ID as the link text
+      for a Trino Gateway security advisory, and the CVE ID for a
+      vulnerability in a shipped component without an advisory, such as the
+      JDK in the container image:
+
+      ```markdown
+      * Update the Java runtime in the Docker image to Amazon Corretto 25.0.5.1.2.
+        ([#1438](https://github.com/trinodb/trino-gateway/issues/1438))
+        ([CVE-2026-114938](https://www.cve.org/CVERecord?id=CVE-2026-114938))
+      ```
+
     - With the first release of a new year, move the releases of the previous
       year to a separate page, as described in
       [Release notes for a new year](#release-notes-for-a-new-year).
@@ -319,9 +331,14 @@ A full release process consists a number of steps.
 12. Once the PR in the charts repository completed, request review and approval
     and merge the PR to publish the Helm chart.
 
-13. Announce the release on Trino Slack and LinkedIn.
+13. If the release fixes vulnerabilities with Trino Gateway security
+    advisories, publish the advisories with the new version as the patched
+    version. Then add the advisory links to the release notes in a follow-up
+    pull request, since unpublished advisories are not accessible.
 
-14. Go back to reviewing PRs, writing code, and get ready for another release
+14. Announce the release on Trino Slack and LinkedIn.
+
+15. Go back to reviewing PRs, writing code, and get ready for another release
     preparation.
 
 ### Release notes for a new year
