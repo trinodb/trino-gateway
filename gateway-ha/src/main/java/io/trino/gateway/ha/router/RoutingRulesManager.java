@@ -25,6 +25,7 @@ import java.util.Optional;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeoutException;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Objects.requireNonNull;
 import static java.util.Objects.requireNonNullElse;
 import static java.util.concurrent.TimeUnit.SECONDS;
@@ -38,6 +39,8 @@ public class RoutingRulesManager
 {
     private static final Logger log = Logger.get(RoutingRulesManager.class);
 
+    // Matches the routing_rules.name column size
+    private static final int MAX_NAME_BYTES = 256;
     // Bounds how long a write waits for the reload, so a slow or hung store cannot hold the request
     private static final long REFRESH_WAIT_SECONDS = 5;
 
@@ -89,6 +92,20 @@ public class RoutingRulesManager
         validate(routingRule);
         store.updateRoutingRule(routingRule);
         return refreshAndReadRules(routingRule.name());
+    }
+
+    public List<RoutingRule> createRoutingRule(RoutingRule routingRule)
+    {
+        validate(routingRule);
+        store.createRoutingRule(routingRule);
+        return refreshAndReadRules(routingRule.name());
+    }
+
+    public List<RoutingRule> deleteRoutingRule(String name)
+    {
+        validateName(name);
+        store.deleteRoutingRule(name);
+        return refreshAndReadRules(name);
     }
 
     /// Why the last load of the rules failed, so that stored changes are not applied, or empty if it succeeded.
@@ -153,6 +170,10 @@ public class RoutingRulesManager
     {
         if (name == null || name.isBlank()) {
             throw new IllegalArgumentException("Routing rule name is required");
+        }
+        // Oracle's VARCHAR2(256) counts bytes, so limit the encoded length rather than the character count
+        if (name.getBytes(UTF_8).length > MAX_NAME_BYTES) {
+            throw new IllegalArgumentException("Routing rule name is too long: maximum is %s bytes".formatted(MAX_NAME_BYTES));
         }
     }
 }

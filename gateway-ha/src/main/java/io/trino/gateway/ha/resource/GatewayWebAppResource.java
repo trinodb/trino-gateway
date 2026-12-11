@@ -26,6 +26,7 @@ import io.trino.gateway.ha.config.UIConfiguration;
 import io.trino.gateway.ha.domain.Result;
 import io.trino.gateway.ha.domain.RoutingRule;
 import io.trino.gateway.ha.domain.TableData;
+import io.trino.gateway.ha.domain.request.DeleteRoutingRuleRequest;
 import io.trino.gateway.ha.domain.request.QueryDistributionRequest;
 import io.trino.gateway.ha.domain.request.QueryHistoryRequest;
 import io.trino.gateway.ha.domain.response.BackendResponse;
@@ -264,6 +265,26 @@ public class GatewayWebAppResource
     public Response updateRoutingRules(RoutingRule routingRule)
     {
         return modifyRoutingRules(() -> routingRulesManager.updateRoutingRule(routingRule));
+    }
+
+    @POST
+    @RolesAllowed("ADMIN")
+    @Consumes(MediaType.APPLICATION_JSON)
+    @Produces(MediaType.APPLICATION_JSON)
+    @Path("/createRoutingRule")
+    public Response createRoutingRule(RoutingRule routingRule)
+    {
+        return modifyRoutingRules(() -> routingRulesManager.createRoutingRule(routingRule));
+    }
+
+    @POST
+    @RolesAllowed("ADMIN")
+    @Consumes(MediaType.APPLICATION_JSON)
+    @Produces(MediaType.APPLICATION_JSON)
+    @Path("/deleteRoutingRule")
+    public Response deleteRoutingRule(DeleteRoutingRuleRequest request)
+    {
+        return modifyRoutingRules(() -> routingRulesManager.deleteRoutingRule(request == null ? null : request.name()));
     }
 
     private boolean isExternalRouting()

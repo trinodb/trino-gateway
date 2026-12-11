@@ -98,5 +98,17 @@ final class TestRoutingRulesLoader
         {
             throw new UnsupportedOperationException();
         }
+
+        @Override
+        public void createRoutingRule(RoutingRule routingRule)
+        {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public void deleteRoutingRule(String name)
+        {
+            throw new UnsupportedOperationException();
+        }
     }
 }

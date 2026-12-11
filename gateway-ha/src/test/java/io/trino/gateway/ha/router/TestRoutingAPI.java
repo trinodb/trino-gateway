@@ -34,6 +34,7 @@ import org.testcontainers.trino.TrinoContainer;
 
 import java.io.File;
 import java.util.List;
+import java.util.Map;
 
 import static io.trino.gateway.ha.util.TestcontainersUtils.createPostgreSqlContainer;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -163,6 +164,74 @@ final class TestRoutingAPI
                 .post(requestBody3)
                 .build();
         httpClient.newCall(request3).execute().close();
+    }
+
+    @Test
+    void testCreateAndDeleteRoutingRuleAPI()
+            throws Exception
+    {
+        RoutingRule newRule = new RoutingRule("api-created", "created through the API", 5, List.of("result.put(\"routingGroup\", \"etl\")"), "request.getHeader(\"X-Trino-Source\") == \"api\"");
+
+        try {
+            JsonNode created = postJson("/webapp/createRoutingRule", newRule, 200);
+            assertThat(created.path("code").asInt()).isEqualTo(200);
+            assertThat(created.path("data").findValuesAsText("name")).contains("api-created");
+
+            JsonNode duplicate = postJson("/webapp/createRoutingRule", newRule, 400);
+            assertThat(duplicate.path("code").asInt()).isNotEqualTo(200);
+            assertThat(duplicate.path("msg").asText()).contains("already exists");
+
+            RoutingRule invalidRule = new RoutingRule("api-invalid", "", 5, List.of("result.put(\"routingGroup\", \"etl\")"), "request.getHeader(");
+            JsonNode invalid = postJson("/webapp/createRoutingRule", invalidRule, 400);
+            assertThat(invalid.path("code").asInt()).isNotEqualTo(200);
+            assertThat(invalid.path("msg").asText()).contains("Invalid MVEL");
+
+            JsonNode invalidUpdate = postJson("/webapp/updateRoutingRules", new RoutingRule("api-created", "", 5, List.of("result.put(\"routingGroup\", \"etl\")"), "request.getHeader("), 400);
+            assertThat(invalidUpdate.path("msg").asText()).contains("Invalid MVEL");
+
+            JsonNode deleted = postJson("/webapp/deleteRoutingRule", Map.of("name", "api-created"), 200);
+            assertThat(deleted.path("code").asInt()).isEqualTo(200);
+            assertThat(deleted.path("data").findValuesAsText("name")).doesNotContain("api-created");
+
+            JsonNode deletedAgain = postJson("/webapp/deleteRoutingRule", Map.of("name", "api-created"), 400);
+            assertThat(deletedAgain.path("code").asInt()).isNotEqualTo(200);
+            assertThat(deletedAgain.path("msg").asText()).contains("not found");
+
+            JsonNode deleteWithoutName = postJson("/webapp/deleteRoutingRule", Map.of(), 400);
+            assertThat(deleteWithoutName.path("code").asInt()).isNotEqualTo(200);
+            assertThat(deleteWithoutName.path("msg").asText()).isEqualTo("Routing rule name is required");
+
+            JsonNode deleteWithNullBody = postJson("/webapp/deleteRoutingRule", null, 400);
+            assertThat(deleteWithNullBody.path("code").asInt()).isNotEqualTo(200);
+            assertThat(deleteWithNullBody.path("msg").asText()).isEqualTo("Routing rule name is required");
+
+            JsonNode createWithNullBody = postJson("/webapp/createRoutingRule", null, 400);
+            assertThat(createWithNullBody.path("msg").asText()).isEqualTo("Routing rule is required");
+        }
+        finally {
+            // The API test config writes to a checked-in rules file, so never leave the rule behind
+            post("/webapp/deleteRoutingRule", Map.of("name", "api-created")).close();
+        }
+    }
+
+    private JsonNode postJson(String path, Object body, int expectedStatus)
+            throws Exception
+    {
+        try (Response response = post(path, body)) {
+            assertThat(response.code()).isEqualTo(expectedStatus);
+            return OBJECT_MAPPER.readTree(response.body().string());
+        }
+    }
+
+    private Response post(String path, Object body)
+            throws Exception
+    {
+        RequestBody requestBody = RequestBody.create(OBJECT_MAPPER.writeValueAsString(body), MediaType.parse("application/json; charset=utf-8"));
+        Request request = new Request.Builder()
+                .url("http://localhost:" + routerPort + path)
+                .post(requestBody)
+                .build();
+        return httpClient.newCall(request).execute();
     }
 
     @Test
