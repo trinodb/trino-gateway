@@ -13,14 +13,12 @@
  */
 package io.trino.gateway.ha.router;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
-import com.fasterxml.jackson.dataformat.yaml.YAMLParser;
 import com.google.common.collect.ImmutableList;
 import io.trino.gateway.ha.domain.RoutingRule;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.JsonParser;
 
 import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
 import java.nio.file.Files;
@@ -28,6 +26,7 @@ import java.nio.file.Path;
 import java.util.List;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
+import static io.trino.gateway.ha.util.ConfigurationUtils.YAML_MAPPER;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.nio.file.StandardOpenOption.READ;
 import static java.nio.file.StandardOpenOption.WRITE;
@@ -47,20 +46,18 @@ public class FileRoutingRulesStore
     @Override
     public List<RoutingRule> getRoutingRules()
     {
-        YAMLFactory yamlFactory = new YAMLFactory();
-        ObjectMapper yamlReader = new ObjectMapper(yamlFactory);
         ImmutableList.Builder<RoutingRule> routingRulesBuilder = ImmutableList.builder();
         try {
             String content = Files.readString(Path.of(rulesConfigPath), UTF_8);
-            YAMLParser parser = yamlFactory.createParser(content);
+            JsonParser parser = YAML_MAPPER.createParser(content);
             while (parser.nextToken() != null) {
-                RoutingRule routingRule = yamlReader.readValue(parser, RoutingRule.class);
+                RoutingRule routingRule = YAML_MAPPER.readValue(parser, RoutingRule.class);
                 routingRulesBuilder.add(routingRule);
             }
             return routingRulesBuilder.build();
         }
-        catch (IOException e) {
-            throw new UncheckedIOException("Failed to read or parse routing rules configuration from path: " + rulesConfigPath, e);
+        catch (IOException | JacksonException e) {
+            throw new RuntimeException("Failed to read or parse routing rules configuration from path: " + rulesConfigPath, e);
         }
     }
 
@@ -102,15 +99,14 @@ public class FileRoutingRulesStore
         Path path = Path.of(rulesConfigPath);
         try (FileChannel fileChannel = FileChannel.open(path, WRITE, READ);
                 FileLock lock = fileChannel.lock()) {
-            ObjectMapper yamlWriter = new ObjectMapper(new YAMLFactory());
             StringBuilder yamlContent = new StringBuilder();
             for (RoutingRule rule : routingRules) {
-                yamlContent.append(yamlWriter.writeValueAsString(rule));
+                yamlContent.append(YAML_MAPPER.writeValueAsString(rule));
             }
             Files.writeString(path, yamlContent.toString(), UTF_8);
         }
-        catch (IOException e) {
-            throw new UncheckedIOException("Failed to parse or update routing rules configuration from path: " + rulesConfigPath, e);
+        catch (IOException | JacksonException e) {
+            throw new RuntimeException("Failed to parse or update routing rules configuration from path: " + rulesConfigPath, e);
         }
     }
 

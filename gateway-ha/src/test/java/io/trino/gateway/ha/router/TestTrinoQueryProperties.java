@@ -1329,7 +1329,7 @@ final class TestTrinoQueryProperties
         TrinoQueryProperties properties = new TrinoQueryProperties(prepareMockRequest("EXECUTE IMMEDIATE 'SELECT ?' USING 'x'"), false, 1024 * 1024);
 
         String json = JsonCodec.jsonCodec(TrinoQueryProperties.class).toJson(properties);
-        assertThat(json).contains("\"boundBody\" : \"SELECT 'x'\"");
+        assertThat(json).contains("\"boundBody\":\"SELECT 'x'\"");
     }
 
     private static void assertBoundBody(TrinoQueryProperties properties, @Language("SQL") String expectedSql)

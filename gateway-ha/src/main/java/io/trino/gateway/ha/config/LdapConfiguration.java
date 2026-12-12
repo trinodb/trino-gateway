@@ -13,22 +13,20 @@
  */
 package io.trino.gateway.ha.config;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
 import io.airlift.log.Logger;
 import org.apache.directory.api.ldap.model.exception.LdapInvalidDnException;
 import org.apache.directory.api.ldap.model.name.Dn;
 import org.apache.directory.api.ldap.model.name.Rdn;
+import tools.jackson.core.JacksonException;
 
-import java.io.IOException;
 import java.nio.file.Path;
 
 import static com.google.common.base.Preconditions.checkArgument;
+import static io.trino.gateway.ha.util.ConfigurationUtils.YAML_MAPPER;
 
 public class LdapConfiguration
 {
     private static final Logger log = Logger.get(LdapConfiguration.class);
-    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper(new YAMLFactory());
     private static final String USER_PLACEHOLDER = "${USER}";
     // Stand-in login name used to check that the pattern resolves to a parseable DN
     private static final String VALIDATION_USER = "validation-user";
@@ -92,9 +90,9 @@ public class LdapConfiguration
     {
         LdapConfiguration configuration = null;
         try {
-            configuration = OBJECT_MAPPER.readValue(Path.of(path).toFile(), LdapConfiguration.class);
+            configuration = YAML_MAPPER.readValue(Path.of(path).toFile(), LdapConfiguration.class);
         }
-        catch (IOException e) {
+        catch (JacksonException e) {
             log.error(e, "Error loading configuration file");
             throw new RuntimeException(e);
         }

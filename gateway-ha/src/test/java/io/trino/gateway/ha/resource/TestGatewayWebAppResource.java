@@ -13,8 +13,6 @@
  */
 package io.trino.gateway.ha.resource;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import io.trino.gateway.ha.HaGatewayLauncher;
 import io.trino.gateway.ha.HaGatewayTestUtils;
 import io.trino.gateway.ha.clustermonitor.ClusterStats;
@@ -43,6 +41,8 @@ import org.junit.jupiter.api.TestInstance.Lifecycle;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 import java.io.File;
 import java.io.IOException;
@@ -107,7 +107,7 @@ final class TestGatewayWebAppResource
         try (Response response = httpClient.newCall(request).execute()) {
             assertThat(response.code()).isEqualTo(400);
             JsonNode result = OBJECT_MAPPER.readTree(response.body().string());
-            assertThat(result.path("msg").asText()).isEqualTo("Routing rules engine is not enabled");
+            assertThat(result.path("msg").asString()).isEqualTo("Routing rules engine is not enabled");
         }
     }
 

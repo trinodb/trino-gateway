@@ -13,8 +13,6 @@
  */
 package io.trino.gateway.ha;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
 import com.google.common.collect.ImmutableList;
 import com.google.inject.Module;
 import io.airlift.bootstrap.ApplicationConfigurationException;
@@ -41,6 +39,7 @@ import java.nio.file.Path;
 import java.util.List;
 
 import static io.trino.gateway.baseapp.BaseApp.addModules;
+import static io.trino.gateway.ha.util.ConfigurationUtils.YAML_MAPPER;
 import static io.trino.gateway.ha.util.ConfigurationUtils.replaceEnvironmentVariables;
 import static java.util.Objects.requireNonNullElse;
 
@@ -107,12 +106,11 @@ public class HaGatewayLauncher
     public static void main(String[] args)
             throws Exception
     {
-        ObjectMapper objectMapper = new ObjectMapper(new YAMLFactory());
         if (args.length != 1) {
             throw new IllegalArgumentException("Expected exactly one argument (path of configuration file)");
         }
         String config = Files.readString(Path.of(args[0]));
-        HaGatewayConfiguration haGatewayConfiguration = objectMapper.readValue(replaceEnvironmentVariables(config), HaGatewayConfiguration.class);
+        HaGatewayConfiguration haGatewayConfiguration = YAML_MAPPER.readValue(replaceEnvironmentVariables(config), HaGatewayConfiguration.class);
         haGatewayConfiguration.validate();
         FlywayMigration.migrate(haGatewayConfiguration.getDataStore());
         List<Module> modules = addModules(haGatewayConfiguration);

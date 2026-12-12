@@ -15,11 +15,11 @@ package io.trino.gateway.ha.security;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
-import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
@@ -33,7 +33,7 @@ import static java.util.Objects.requireNonNull;
 // Based on https://github.com/trinodb/trino/blob/2aa8ed4a6be6e9fdf6d6f48c9ab2f3faddbb4adb/core/trino-main/src/main/java/io/trino/server/security/UserMapping.java
 public final class UserMapping
 {
-    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+    private static final ObjectMapper OBJECT_MAPPER = JsonMapper.builderWithJackson2Defaults().build();
 
     private final List<Rule> rules;
 
@@ -48,8 +48,8 @@ public final class UserMapping
                 List<Rule> rules = OBJECT_MAPPER.readValue(Path.of(userMappingFile.get()).toFile(), UserMappingRules.class).getRules();
                 return new UserMapping(rules);
             }
-            catch (IOException e) {
-                throw new UncheckedIOException("Failed to parse user mapping file: " + userMappingFile.get(), e);
+            catch (JacksonException e) {
+                throw new RuntimeException("Failed to parse user mapping file: " + userMappingFile.get(), e);
             }
         }
         return new UserMapping(ImmutableList.of(new Rule("(.*)")));

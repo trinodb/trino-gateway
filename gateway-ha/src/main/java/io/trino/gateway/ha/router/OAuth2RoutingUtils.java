@@ -13,12 +13,12 @@
  */
 package io.trino.gateway.ha.router;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.hash.Hashing;
 import jakarta.ws.rs.core.Response;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
-import java.io.IOException;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
@@ -286,12 +286,12 @@ public final class OAuth2RoutingUtils
         try {
             byte[] payload = Base64.getUrlDecoder().decode(state.substring(firstDot + 1, secondDot));
             JsonNode claim = OBJECT_MAPPER.readTree(payload).get(HANDLER_STATE_CLAIM);
-            if (claim == null || claim.isNull() || isNullOrEmpty(claim.asText())) {
+            if (claim == null || claim.isNull() || isNullOrEmpty(claim.asString(""))) {
                 return Optional.empty();
             }
-            return Optional.of(claim.asText());
+            return Optional.of(claim.asString(""));
         }
-        catch (IllegalArgumentException | IOException e) {
+        catch (IllegalArgumentException | JacksonException e) {
             // Malformed base64url payload or unparseable JSON: fall back to normal routing.
             return Optional.empty();
         }
