@@ -1,7 +1,12 @@
-import { lazy } from "react";
+import { ComponentType, lazy } from "react";
 
-// Pages are loaded on first use, so that, for example, the history page does not load echarts
-export const Dashboard = lazy(() => import('./components/dashboard').then(module => ({ default: module.Dashboard })));
-export const Cluster = lazy(() => import('./components/cluster').then(module => ({ default: module.Cluster })));
-export const History = lazy(() => import('./components/history').then(module => ({ default: module.History })));
-export const RoutingRules = lazy(() => import('./components/routing-rules').then(module => ({ default: module.RoutingRules })));
+// Pages are loaded on first use, so that, for example, the history page does not load echarts.
+// When a page of an old build is gone, the import resolves without a module while the page
+// reloads (see main.tsx), so the page keeps loading instead of failing.
+const page = <T,>(load: () => Promise<T | undefined>, pick: (module: T) => ComponentType) =>
+  lazy(() => load().then(module => module ? { default: pick(module) } : new Promise<never>(() => {})));
+
+export const Dashboard = page(() => import('./components/dashboard'), module => module.Dashboard);
+export const Cluster = page(() => import('./components/cluster'), module => module.Cluster);
+export const History = page(() => import('./components/history'), module => module.History);
+export const RoutingRules = page(() => import('./components/routing-rules'), module => module.RoutingRules);

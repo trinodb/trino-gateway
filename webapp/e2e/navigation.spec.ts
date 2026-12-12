@@ -33,17 +33,35 @@ test.describe('navigation', () => {
   })
 
   test('reloads once when a page of the previous build is gone after an upgrade', async ({ page, browserErrors }) => {
+    // Records whether the error page was shown at any point, also before a reload
+    await page.addInitScript(() => {
+      new MutationObserver(() => {
+        if (document.body?.textContent?.includes('Oops, something went wrong!')) {
+          sessionStorage.setItem('error-page-shown', 'true')
+        }
+      }).observe(document, { childList: true, subtree: true })
+    })
     await login(page)
     let loads = 0
     page.on('load', () => loads++)
-    // The page of the old build is gone until the reload loads the new build
+    // The pages of the old build are gone until a reload loads the new build
     await page.route('**/assets/history-*.js', (route) => loads === 0 ? route.fulfill({ status: 404 }) : route.continue())
+    await page.route('**/assets/routing-rules-*.js', (route) => loads === 1 ? route.fulfill({ status: 404 }) : route.continue())
 
     await page.getByRole('link', { name: 'History' }).click()
 
     await expect(page).toHaveURL(/#\/history$/)
     await expect(page.getByText('20260115_100000_00001_abcde')).toBeVisible()
     expect(loads).toBe(1)
+
+    // A later upgrade while the same tab stays open
+    await page.clock.setSystemTime(Date.now() + 60_000)
+    await page.getByRole('link', { name: 'Routing rules' }).click()
+
+    await expect(page).toHaveURL(/#\/routing-rules$/)
+    await expect(page.getByText('Routing rule #1')).toBeVisible()
+    expect(loads).toBe(2)
+    expect(await page.evaluate(() => sessionStorage.getItem('error-page-shown'))).toBeNull()
     expect(browserErrors.length).toBeGreaterThan(0)
     expect(browserErrors.every((error) => error.includes('status of 404'))).toBe(true)
     browserErrors.length = 0

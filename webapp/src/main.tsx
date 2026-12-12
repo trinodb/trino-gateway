@@ -7,10 +7,12 @@ import App from './App.tsx'
 
 // After an upgrade, the chunks of the previous build are gone, so a page that is opened for the
 // first time in a tab loaded before the upgrade fails to load. Reload once to get the new build.
-// The flag prevents a reload loop when a chunk is really missing.
+// The time of the reload prevents a reload loop when a chunk is really missing, and still
+// allows a reload after a later upgrade, since a tab can stay open for a long time.
 window.addEventListener('vite:preloadError', (event) => {
-  if (sessionStorage.getItem('chunk-reload') !== 'done') {
-    sessionStorage.setItem('chunk-reload', 'done')
+  const lastReload = Number(sessionStorage.getItem('chunk-reload-at') ?? 0)
+  if (Date.now() - lastReload > 10_000) {
+    sessionStorage.setItem('chunk-reload-at', String(Date.now()))
     event.preventDefault()
     window.location.reload()
   }
