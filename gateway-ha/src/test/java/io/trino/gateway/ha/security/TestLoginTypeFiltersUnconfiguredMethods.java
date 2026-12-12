@@ -13,8 +13,6 @@
  */
 package io.trino.gateway.ha.security;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import io.trino.gateway.ha.HaGatewayLauncher;
 import io.trino.gateway.ha.HaGatewayTestUtils;
 import okhttp3.MediaType;
@@ -29,6 +27,8 @@ import org.junit.jupiter.api.TestInstance.Lifecycle;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 import java.io.File;
 import java.io.IOException;
@@ -73,7 +73,7 @@ final class TestLoginTypeFiltersUnconfiguredMethods
             JsonNode data = objectMapper.readTree(response.body().string()).get("data");
             assertThat(data.isArray()).isTrue();
             assertThat(data.size()).isEqualTo(1);
-            assertThat(data.get(0).asText()).isEqualTo("form");
+            assertThat(data.get(0).asString()).isEqualTo("form");
         }
     }
 
@@ -85,7 +85,7 @@ final class TestLoginTypeFiltersUnconfiguredMethods
             assertThat(response.code()).isEqualTo(200);
             JsonNode roles = objectMapper.readTree(response.body().string()).get("data").get("roles");
             assertThat(roles.isArray()).isTrue();
-            assertThat(roles).extracting(JsonNode::asText).contains("ADMIN", "USER");
+            assertThat(roles).extracting(JsonNode::asString).contains("ADMIN", "USER");
         }
     }
 

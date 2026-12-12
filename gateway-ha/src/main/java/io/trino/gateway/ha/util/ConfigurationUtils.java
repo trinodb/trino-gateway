@@ -13,6 +13,9 @@
  */
 package io.trino.gateway.ha.util;
 
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.dataformat.yaml.YAMLMapper;
+
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -21,6 +24,10 @@ import static java.util.regex.Matcher.quoteReplacement;
 
 public final class ConfigurationUtils
 {
+    /// Mapper for YAML files that users provide, such as the configuration file.
+    /// Keeps the Jackson 2 defaults, such as rejecting unknown properties.
+    public static final ObjectMapper YAML_MAPPER = YAMLMapper.builder().configureForJackson2().build();
+
     private static final Pattern ENV_PATTERN = Pattern.compile("\\$\\{ENV:([a-zA-Z][a-zA-Z0-9_-]*)}");
 
     private ConfigurationUtils() {}

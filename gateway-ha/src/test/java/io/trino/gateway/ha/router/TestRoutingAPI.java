@@ -13,8 +13,6 @@
  */
 package io.trino.gateway.ha.router;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import io.airlift.json.JsonCodec;
 import io.trino.gateway.ha.HaGatewayLauncher;
 import io.trino.gateway.ha.HaGatewayTestUtils;
@@ -31,6 +29,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.trino.TrinoContainer;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 import java.io.File;
 import java.util.List;
@@ -175,7 +175,7 @@ final class TestRoutingAPI
         try {
             JsonNode created = postJson("/webapp/createRoutingRule", newRule, 200);
             assertThat(created.path("code").asInt()).isEqualTo(200);
-            assertThat(created.path("data").findValuesAsText("name")).contains("api-created");
+            assertThat(created.path("data").findValuesAsString("name")).contains("api-created");
 
             JsonNode duplicate = postJson("/webapp/createRoutingRule", newRule, 400);
             assertThat(duplicate.path("code").asInt()).isNotEqualTo(200);
@@ -191,7 +191,7 @@ final class TestRoutingAPI
 
             JsonNode deleted = postJson("/webapp/deleteRoutingRule", Map.of("name", "api-created"), 200);
             assertThat(deleted.path("code").asInt()).isEqualTo(200);
-            assertThat(deleted.path("data").findValuesAsText("name")).doesNotContain("api-created");
+            assertThat(deleted.path("data").findValuesAsString("name")).doesNotContain("api-created");
 
             JsonNode deletedAgain = postJson("/webapp/deleteRoutingRule", Map.of("name", "api-created"), 400);
             assertThat(deletedAgain.path("code").asInt()).isNotEqualTo(200);

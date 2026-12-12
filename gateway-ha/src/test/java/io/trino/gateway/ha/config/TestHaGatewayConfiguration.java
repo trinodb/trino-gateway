@@ -13,14 +13,14 @@
  */
 package io.trino.gateway.ha.config;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
 import com.google.common.collect.ImmutableList;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.exc.UnrecognizedPropertyException;
 
 import java.util.List;
 
 import static io.trino.gateway.ha.handler.HttpUtils.V1_STATEMENT_PATH;
+import static io.trino.gateway.ha.util.ConfigurationUtils.YAML_MAPPER;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -82,8 +82,7 @@ class TestHaGatewayConfiguration
                     publicKey: public.pem
                 """;
 
-        HaGatewayConfiguration configuration = new ObjectMapper(new YAMLFactory())
-                .readValue(yaml, HaGatewayConfiguration.class);
+        HaGatewayConfiguration configuration = YAML_MAPPER.readValue(yaml, HaGatewayConfiguration.class);
 
         assertThat(configuration.getRequestAnalyzerConfig().getClientCertificateIdentityField()).isEqualTo("SUBJECT_DN");
         assertThat(configuration.getRequestAnalyzerConfig().getClientCertificateUserMappingPattern()).isEqualTo("(.*)@example.com");
@@ -168,19 +167,24 @@ class TestHaGatewayConfiguration
                   clientCertificateIdentityField: CN
                 """;
 
-        HaGatewayConfiguration configuration = new ObjectMapper(new YAMLFactory())
-                .readValue(yamlBridgeFirst, HaGatewayConfiguration.class);
+        HaGatewayConfiguration configuration = YAML_MAPPER.readValue(yamlBridgeFirst, HaGatewayConfiguration.class);
 
         assertThatCode(configuration::validate).doesNotThrowAnyException();
+    }
+
+    @Test
+    void testUnknownPropertyIsRejected()
+    {
+        assertThatThrownBy(() -> YAML_MAPPER.readValue("unknownProperty: 1\n", HaGatewayConfiguration.class))
+                .isInstanceOf(UnrecognizedPropertyException.class)
+                .hasMessageContaining("unknownProperty");
     }
 
     @Test
     void testQueryLinkTypeDefaultsToHashRoute()
             throws Exception
     {
-        ObjectMapper objectMapper = new ObjectMapper(new YAMLFactory());
-
-        HaGatewayConfiguration withoutUiConfiguration = objectMapper.readValue("{}", HaGatewayConfiguration.class);
+        HaGatewayConfiguration withoutUiConfiguration = YAML_MAPPER.readValue("{}", HaGatewayConfiguration.class);
         assertThat(withoutUiConfiguration.getUiConfiguration().getQueryLinkType()).isEqualTo(QueryLinkType.HASH_ROUTE);
 
         String yaml =
@@ -189,7 +193,7 @@ class TestHaGatewayConfiguration
                   disablePages:
                     - routing-rules
                 """;
-        HaGatewayConfiguration withoutQueryLinkType = objectMapper.readValue(yaml, HaGatewayConfiguration.class);
+        HaGatewayConfiguration withoutQueryLinkType = YAML_MAPPER.readValue(yaml, HaGatewayConfiguration.class);
         assertThat(withoutQueryLinkType.getUiConfiguration().getQueryLinkType()).isEqualTo(QueryLinkType.HASH_ROUTE);
     }
 }

@@ -13,7 +13,6 @@
  */
 package io.trino.gateway.ha.resource;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.base.Strings;
 import com.google.inject.Inject;
 import io.airlift.log.Logger;
@@ -34,8 +33,10 @@ import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
-import java.io.IOException;
 import java.util.Arrays;
 import java.util.List;
 
@@ -45,7 +46,7 @@ import static java.util.Objects.requireNonNull;
 @Path("entity")
 public class EntityEditorResource
 {
-    public static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+    public static final ObjectMapper OBJECT_MAPPER = JsonMapper.builderWithJackson2Defaults().build();
     private static final Logger log = Logger.get(EntityEditorResource.class);
 
     private final GatewayBackendManager gatewayBackendManager;
@@ -101,7 +102,7 @@ public class EntityEditorResource
                 }
             }
         }
-        catch (IOException e) {
+        catch (JacksonException e) {
             log.error(e, e.getMessage());
             throw new WebApplicationException(e);
         }

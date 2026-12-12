@@ -13,11 +13,6 @@
  */
 package io.trino.gateway.proxyserver;
 
-import com.fasterxml.jackson.core.JsonParser;
-import com.fasterxml.jackson.core.JsonToken;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.Splitter;
 import com.google.common.collect.ImmutableList;
@@ -55,8 +50,13 @@ import jakarta.ws.rs.container.CompletionCallback;
 import jakarta.ws.rs.core.NewCookie;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.StreamingOutput;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.JsonParser;
+import tools.jackson.core.JsonToken;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
-import java.io.IOException;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.util.Arrays;
@@ -450,7 +450,7 @@ public class ProxyRequestHandler
                 routingManager.setBackendForQueryId(queryDetail.getQueryId(), queryDetail.getBackendUrl());
                 log.debug("QueryId [%s] mapped with proxy [%s]", queryDetail.getQueryId(), queryDetail.getBackendUrl());
             }
-            catch (IOException e) {
+            catch (JacksonException e) {
                 log.error("Failed to get QueryId from response [%s] , Status code [%s]", response.bodyForLogging(), response.statusCode());
             }
         }
@@ -513,7 +513,7 @@ public class ProxyRequestHandler
                 return response;
             }
             JsonNode root = OBJECT_MAPPER.readTree(response.body());
-            String queryId = root.path("id").asText();
+            String queryId = root.path("id").asString("");
             JsonNode segments = root.path("data").path("segments");
             if (queryId.isEmpty() || !segments.isArray()) {
                 return response;
@@ -534,7 +534,7 @@ public class ProxyRequestHandler
                     .collect(toImmutableListMultimap(Map.Entry::getKey, Map.Entry::getValue));
             return new ProxyResponse(response.statusCode(), headers, OBJECT_MAPPER.writeValueAsBytes(root));
         }
-        catch (IOException | IllegalArgumentException e) {
+        catch (JacksonException | IllegalArgumentException e) {
             log.warn(e, "Failed to rewrite spooled segment URIs, response is proxied unmodified");
             return response;
         }
@@ -546,13 +546,12 @@ public class ProxyRequestHandler
     /// so the rows of a classic protocol page, where `data` is an array, are never read.
     @VisibleForTesting
     static boolean hasSpooledData(byte[] body)
-            throws IOException
     {
         try (JsonParser parser = OBJECT_MAPPER.createParser(body)) {
             if (parser.nextToken() != JsonToken.START_OBJECT) {
                 return false;
             }
-            while (parser.nextToken() == JsonToken.FIELD_NAME) {
+            while (parser.nextToken() == JsonToken.PROPERTY_NAME) {
                 String field = parser.currentName();
                 JsonToken value = parser.nextToken();
                 if (field.equals("data")) {
@@ -583,10 +582,10 @@ public class ProxyRequestHandler
     private static boolean appendParametersToSpooledUri(JsonNode segment, String field, String parameters)
     {
         JsonNode uriNode = segment.path(field);
-        if (!uriNode.isTextual()) {
+        if (!uriNode.isString()) {
             return false;
         }
-        String uri = uriNode.asText();
+        String uri = uriNode.stringValue();
         String path = URI.create(uri).getPath();
         if (path == null || !path.startsWith(V1_SPOOLED_PATH + "/")) {
             return false;
