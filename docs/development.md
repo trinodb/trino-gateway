@@ -263,6 +263,9 @@ A full release process consists a number of steps.
         - **Security** for authentication, authorization, and other security
           changes.
         - **UI** for changes to the web UI.
+        - **Helm chart** for changes to the Trino Gateway Helm chart since the
+          last chart release. Link these entries to the pull requests and
+          issues in the [charts repository](https://github.com/trinodb/charts).
     - Reference a security vulnerability with an additional link after the
       pull request or issue link of the entry. Use the GHSA ID as the link text
       for a Trino Gateway security advisory, and the CVE ID for a
