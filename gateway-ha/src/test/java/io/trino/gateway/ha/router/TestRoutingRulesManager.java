@@ -13,33 +13,49 @@
  */
 package io.trino.gateway.ha.router;
 
-import io.trino.gateway.ha.config.HaGatewayConfiguration;
-import io.trino.gateway.ha.config.RoutingRulesConfiguration;
+import io.airlift.units.Duration;
+import io.trino.gateway.ha.config.RequestAnalyzerConfig;
 import io.trino.gateway.ha.domain.RoutingRule;
+import io.trino.gateway.ha.domain.response.RoutingRuleStatus;
+import io.trino.gateway.ha.util.QueryRequestMock;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
+import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
+import static java.nio.file.StandardCopyOption.REPLACE_EXISTING;
+import static java.util.concurrent.CompletableFuture.failedFuture;
+import static java.util.concurrent.TimeUnit.HOURS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 final class TestRoutingRulesManager
 {
+    private static final RoutingRulesEngine NO_OP_ENGINE = RoutingRulesEngine.NO_OP;
+
     @Test
     void testGetRoutingRules()
             throws IOException
     {
-        HaGatewayConfiguration configuration = new HaGatewayConfiguration();
-        RoutingRulesConfiguration routingRulesConfiguration = new RoutingRulesConfiguration();
         String rulesConfigPath = "src/test/resources/rules/routing_rules_atomic.yml";
-        routingRulesConfiguration.setRulesConfigPath(rulesConfigPath);
-        configuration.setRoutingRules(routingRulesConfiguration);
-        RoutingRulesManager routingRulesManager = new RoutingRulesManager(configuration);
+        RoutingRulesStore store = new FileRoutingRulesStore(rulesConfigPath);
+        RoutingRulesManager routingRulesManager = new RoutingRulesManager(store, NO_OP_ENGINE);
 
         List<RoutingRule> result = routingRulesManager.getRoutingRules();
 
@@ -63,12 +79,9 @@ final class TestRoutingRulesManager
     @Test
     void testRoutingRulesNoSuchFileException()
     {
-        HaGatewayConfiguration configuration = new HaGatewayConfiguration();
-        RoutingRulesConfiguration routingRulesConfiguration = new RoutingRulesConfiguration();
         String rulesConfigPath = "src/test/resources/rules/routing_rules_test.yaml";
-        routingRulesConfiguration.setRulesConfigPath(rulesConfigPath);
-        configuration.setRoutingRules(routingRulesConfiguration);
-        RoutingRulesManager routingRulesManager = new RoutingRulesManager(configuration);
+        RoutingRulesStore store = new FileRoutingRulesStore(rulesConfigPath);
+        RoutingRulesManager routingRulesManager = new RoutingRulesManager(store, NO_OP_ENGINE);
 
         assertThatThrownBy(routingRulesManager::getRoutingRules).hasRootCauseInstanceOf(NoSuchFileException.class);
     }
@@ -77,12 +90,9 @@ final class TestRoutingRulesManager
     void testUpdateRoutingRulesFile()
             throws IOException
     {
-        HaGatewayConfiguration configuration = new HaGatewayConfiguration();
-        RoutingRulesConfiguration routingRulesConfiguration = new RoutingRulesConfiguration();
         String rulesConfigPath = "src/test/resources/rules/routing_rules_update.yml";
-        routingRulesConfiguration.setRulesConfigPath(rulesConfigPath);
-        configuration.setRoutingRules(routingRulesConfiguration);
-        RoutingRulesManager routingRulesManager = new RoutingRulesManager(configuration);
+        RoutingRulesStore store = new FileRoutingRulesStore(rulesConfigPath);
+        RoutingRulesManager routingRulesManager = new RoutingRulesManager(store, NO_OP_ENGINE);
 
         RoutingRule routingRules = new RoutingRule("airflow", "if query from airflow, route to etl group", 0, List.of("result.put(\"routingGroup\", \"adhoc\")"), "request.getHeader(\"X-Trino-Source\") == \"JDBC\"");
 
@@ -101,27 +111,206 @@ final class TestRoutingRulesManager
     @Test
     void testUpdateRoutingRulesNoSuchFileException()
     {
-        HaGatewayConfiguration configuration = new HaGatewayConfiguration();
-        RoutingRulesConfiguration routingRulesConfiguration = new RoutingRulesConfiguration();
         String rulesConfigPath = "src/test/resources/rules/routing_rules_updated.yaml";
-        routingRulesConfiguration.setRulesConfigPath(rulesConfigPath);
-        configuration.setRoutingRules(routingRulesConfiguration);
-        RoutingRulesManager routingRulesManager = new RoutingRulesManager(configuration);
+        RoutingRulesStore store = new FileRoutingRulesStore(rulesConfigPath);
+        RoutingRulesManager routingRulesManager = new RoutingRulesManager(store, NO_OP_ENGINE);
         RoutingRule routingRules = new RoutingRule("airflow", "if query from airflow, route to etl group", 0, List.of("result.put(\"routingGroup\", \"adhoc\")"), "request.getHeader(\"X-Trino-Source\") == \"JDBC\"");
 
         assertThatThrownBy(() -> routingRulesManager.updateRoutingRule(routingRules)).hasRootCauseInstanceOf(NoSuchFileException.class);
     }
 
     @Test
+    void testUpdateRoutingRuleWithInvalidMvelRejected()
+    {
+        RoutingRulesStore store = new FileRoutingRulesStore("src/test/resources/rules/routing_rules_update.yml");
+        RoutingRulesManager routingRulesManager = new RoutingRulesManager(store, NO_OP_ENGINE);
+        RoutingRule invalidRule = new RoutingRule("airflow", "", 0, List.of("result.put(\"routingGroup\", \"etl\")"), "request.getHeader(");
+
+        assertThatThrownBy(() -> routingRulesManager.updateRoutingRule(invalidRule))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Invalid MVEL in routing rule 'airflow'");
+        assertThat(routingRulesManager.getRoutingRules().getFirst().condition()).isEqualTo("request.getHeader(\"X-Trino-Source\") == \"airflow\"");
+    }
+
+    @Test
+    void testUpdateUnknownRoutingRuleRejected()
+    {
+        RoutingRulesStore store = new FileRoutingRulesStore("src/test/resources/rules/routing_rules_update.yml");
+        RoutingRulesManager routingRulesManager = new RoutingRulesManager(store, NO_OP_ENGINE);
+        RoutingRule unknownRule = new RoutingRule("does-not-exist", "", 0, List.of("result.put(\"routingGroup\", \"etl\")"), "true");
+
+        assertThatThrownBy(() -> routingRulesManager.updateRoutingRule(unknownRule))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("does-not-exist");
+        assertThat(routingRulesManager.getRoutingRules()).hasSize(2);
+    }
+
+    @Test
+    void testChangeNotAppliedWhenReloadTimesOut()
+            throws Exception
+    {
+        Future<?> pendingRefresh = mock(Future.class);
+        when(pendingRefresh.get(anyLong(), any(TimeUnit.class))).thenThrow(new TimeoutException());
+        assertChangeSavedButNotApplied(pendingRefresh, "the reload did not complete within 5 seconds");
+    }
+
+    @Test
+    void testChangeNotAppliedWhenReloadFails()
+            throws IOException
+    {
+        assertChangeSavedButNotApplied(failedFuture(new IllegalStateException("store is down")), "the reload failed: store is down");
+    }
+
+    private static void assertChangeSavedButNotApplied(Future<?> refresh, String reason)
+            throws IOException
+    {
+        Path rulesFile = Files.createTempFile("routing_rules", ".yml");
+        Files.copy(Path.of("src/test/resources/rules/routing_rules_update.yml"), rulesFile, REPLACE_EXISTING);
+        try {
+            RoutingRulesEngine selector = mock(RoutingRulesEngine.class);
+            doReturn(refresh).when(selector).triggerRefresh();
+            RoutingRulesManager routingRulesManager = new RoutingRulesManager(new FileRoutingRulesStore(rulesFile.toString()), selector);
+            RoutingRule changed = new RoutingRule("airflow", "changed", 0, List.of("result.put(\"routingGroup\", \"adhoc\")"), "true");
+
+            assertThatThrownBy(() -> routingRulesManager.updateRoutingRule(changed))
+                    .isInstanceOf(RoutingRulesNotAppliedException.class)
+                    .hasMessage("Routing rule 'airflow' was saved, but the routing rules are not applied: " + reason);
+            assertThat(routingRulesManager.getRoutingRules()).contains(changed);
+        }
+        finally {
+            Files.delete(rulesFile);
+        }
+    }
+
+    @Test
+    void testChangeSavedButNotAppliedWhileAnotherRuleIsNotValid()
+            throws IOException
+    {
+        Path rulesFile = Files.createTempFile("routing_rules_not_applied", ".yml");
+        Files.writeString(rulesFile,
+                """
+                ---
+                name: "valid"
+                priority: 0
+                condition: 'true'
+                actions:
+                  - 'result.put("routingGroup", "etl")'
+                ---
+                name: "broken"
+                priority: 1
+                condition: 'request.getHeader('
+                actions:
+                  - 'result.put("routingGroup", "etl")'
+                """);
+        RoutingRulesStore store = new FileRoutingRulesStore(rulesFile.toString());
+        RulesEngineRoutingGroupSelector selector = new RulesEngineRoutingGroupSelector(store, new Duration(1, HOURS), true, new RequestAnalyzerConfig());
+        try {
+            selector.start();
+            RoutingRulesManager routingRulesManager = new RoutingRulesManager(store, selector);
+            assertThat(routingRulesManager.getLoadError()).hasValue("1 routing rules are not valid");
+
+            // The change is saved, but routing does not use it while the broken rule fails the load
+            RoutingRule changed = new RoutingRule("valid", "changed", 0, List.of("result.put(\"routingGroup\", \"adhoc\")"), "true");
+            assertThatThrownBy(() -> routingRulesManager.updateRoutingRule(changed))
+                    .isInstanceOfSatisfying(RoutingRulesNotAppliedException.class, e -> assertThat(e.getRules()).contains(changed))
+                    .hasMessage("Routing rule 'valid' was saved, but the routing rules are not applied: 1 routing rules are not valid");
+            assertThat(store.getRoutingRules()).contains(changed);
+
+            // Fixing the broken rule through the API applies all rules
+            RoutingRule fixed = new RoutingRule("broken", "", 1, List.of("result.put(\"routingGroup\", \"etl\")"), "true");
+            assertThat(routingRulesManager.updateRoutingRule(fixed)).containsExactly(changed, fixed);
+            assertThat(routingRulesManager.getLoadError()).isEmpty();
+            assertThat(selector.getLoadedRulesCount()).isEqualTo(2);
+        }
+        finally {
+            selector.stop();
+            Files.deleteIfExists(rulesFile);
+        }
+    }
+
+    @Test
+    void testRoutingRulesWithStatusMarkRulesThatAreNotApplied()
+    {
+        RoutingRule valid = new RoutingRule("valid", "", 0, List.of("result.put(\"routingGroup\", \"etl\")"), "true");
+        RoutingRule badMvel = new RoutingRule("bad-mvel", "", 1, List.of("result.put(\"routingGroup\", \"etl\")"), "request.getHeader(");
+        RoutingRule noActions = new RoutingRule("no-actions", "", 2, List.of(), "true");
+        // What a store returns for a rule whose stored actions cannot be read
+        RoutingRule badJson = new RoutingRule("bad-json", "", 3, List.of(), "true");
+        RoutingRulesStore store = mock(RoutingRulesStore.class);
+        when(store.readRoutingRules()).thenReturn(new StoredRoutingRules(
+                List.of(valid, badMvel, noActions, badJson),
+                Map.of("bad-json", "actions is not a JSON array of strings")));
+        RoutingRulesManager routingRulesManager = new RoutingRulesManager(store, NO_OP_ENGINE);
+
+        List<RoutingRuleStatus> statuses = routingRulesManager.getRoutingRulesWithStatus();
+
+        assertThat(statuses).extracting(status -> status.rule().name(), RoutingRuleStatus::active)
+                .containsExactly(tuple("valid", true), tuple("bad-mvel", false), tuple("no-actions", false), tuple("bad-json", false));
+        assertThat(statuses.get(0).error()).isNull();
+        assertThat(statuses.get(1).error()).startsWith("Invalid MVEL in routing rule 'bad-mvel'");
+        assertThat(statuses.get(2).error()).isEqualTo("Routing rule 'no-actions' must have at least one action, and actions cannot be blank");
+        assertThat(statuses.get(3).error()).isEqualTo("Routing rule 'bad-json' cannot be read: actions is not a JSON array of strings");
+    }
+
+    @Test
+    void testRoutingRulesWithStatusKeepRulesThatFailWhenEvaluatedActive()
+    {
+        RoutingRule valid = new RoutingRule("valid", "", 0, List.of("result.put(\"routingGroup\", \"etl\")"), "true");
+        RoutingRule runtimeNpe = new RoutingRule("runtime-npe", "", 1, List.of("result.put(\"routingGroup\", \"etl\")"), "request.getHeader(\"X-Missing\").length() > 0");
+        RoutingRulesStore store = mock(RoutingRulesStore.class);
+        when(store.readRoutingRules()).thenReturn(new StoredRoutingRules(List.of(valid, runtimeNpe), Map.of()));
+        RoutingRulesEngine selector = mock(RoutingRulesEngine.class);
+        when(selector.getRuleEvaluationErrors()).thenReturn(Map.of("runtime-npe", "NullPointerException"));
+        RoutingRulesManager routingRulesManager = new RoutingRulesManager(store, selector);
+
+        List<RoutingRuleStatus> statuses = routingRulesManager.getRoutingRulesWithStatus();
+
+        assertThat(statuses).extracting(status -> status.rule().name(), RoutingRuleStatus::active, RoutingRuleStatus::error)
+                .containsExactly(
+                        tuple("valid", true, null),
+                        tuple("runtime-npe", true, "Fails for some requests: NullPointerException"));
+    }
+
+    @Test
+    void testFixedRuleHasNoErrorAsSoonAsUpdateReturns()
+            throws IOException
+    {
+        Path rulesFile = Files.createTempFile("routing_rules", ".yml");
+        Files.copy(Path.of("src/test/resources/rules/routing_rules_update.yml"), rulesFile, REPLACE_EXISTING);
+        RequestAnalyzerConfig requestAnalyzerConfig = new RequestAnalyzerConfig();
+        RulesEngineRoutingGroupSelector selector = new RulesEngineRoutingGroupSelector(
+                new FileRoutingRulesStore(rulesFile.toString()),
+                new Duration(1, HOURS),
+                requestAnalyzerConfig);
+        try {
+            RoutingRulesManager routingRulesManager = new RoutingRulesManager(new FileRoutingRulesStore(rulesFile.toString()), selector);
+            selector.start();
+            RoutingRule failing = new RoutingRule("airflow", "", 0, List.of("result.put(\"routingGroup\", \"etl\")"), "request.getHeader(\"X-Missing\").length() > 0");
+            routingRulesManager.updateRoutingRule(failing);
+            assertThatThrownBy(() -> selector.findRoutingDestination(new QueryRequestMock().requestAnalyzerConfig(requestAnalyzerConfig).getHttpServletRequest()))
+                    .isInstanceOf(RuntimeException.class);
+            assertThat(routingRulesManager.getRoutingRulesWithStatus().getFirst().error()).startsWith("Fails for some requests:");
+
+            RoutingRule fixed = new RoutingRule("airflow", "", 0, List.of("result.put(\"routingGroup\", \"etl\")"), "request.getHeader(\"X-Trino-Source\") == \"airflow\"");
+            routingRulesManager.updateRoutingRule(fixed);
+
+            assertThat(routingRulesManager.getRoutingRulesWithStatus().getFirst())
+                    .extracting(RoutingRuleStatus::active, RoutingRuleStatus::error)
+                    .containsExactly(true, null);
+        }
+        finally {
+            selector.stop();
+            Files.delete(rulesFile);
+        }
+    }
+
+    @Test
     void testConcurrentUpdateRoutingRule()
             throws IOException
     {
-        HaGatewayConfiguration configuration = new HaGatewayConfiguration();
-        RoutingRulesConfiguration routingRulesConfiguration = new RoutingRulesConfiguration();
         String rulesConfigPath = "src/test/resources/rules/routing_rules_concurrent.yml";
-        routingRulesConfiguration.setRulesConfigPath(rulesConfigPath);
-        configuration.setRoutingRules(routingRulesConfiguration);
-        RoutingRulesManager routingRulesManager = new RoutingRulesManager(configuration);
+        RoutingRulesStore store = new FileRoutingRulesStore(rulesConfigPath);
+        RoutingRulesManager routingRulesManager = new RoutingRulesManager(store, NO_OP_ENGINE);
 
         RoutingRule routingRule1 = new RoutingRule("airflow", "if query from airflow, route to etl group", 0, List.of("result.put(\"routingGroup\", \"etl\")"), "request.getHeader(\"X-Trino-Source\") == \"airflow\"");
         RoutingRule routingRule2 = new RoutingRule("airflow", "if query from airflow, route to adhoc group", 0, List.of("result.put(\"routingGroup\", \"adhoc\")"), "request.getHeader(\"X-Trino-Source\") == \"datagrip\"");
@@ -152,18 +341,5 @@ final class TestRoutingRulesManager
         assertThat(updatedRoutingRules.getFirst().condition()).isEqualTo("request.getHeader(\"X-Trino-Source\") == \"datagrip\"");
         assertThat(updatedRoutingRules.getFirst().actions().getFirst()).isEqualTo("result.put(\"routingGroup\", \"adhoc\")");
         assertThat(updatedRoutingRules.getFirst().description()).isEqualTo("if query from airflow, route to adhoc group");
-    }
-
-    @Test
-    void testFileRulesWithoutConfigPath()
-    {
-        HaGatewayConfiguration configuration = new HaGatewayConfiguration();
-        RoutingRulesConfiguration routingRulesConfiguration = new RoutingRulesConfiguration();
-        routingRulesConfiguration.setRulesEngineEnabled(true);
-        configuration.setRoutingRules(routingRulesConfiguration);
-
-        assertThatThrownBy(() -> new RoutingRulesManager(configuration))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("rulesConfigPath is required when rulesType is FILE");
     }
 }

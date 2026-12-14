@@ -79,9 +79,35 @@ routingRules:
 * Set `propagateErrors` to `true` to forward routing service errors to  
   clients if present in the response.
 
-If there is error parsing the routing rules configuration file, an error is
-logged, and requests are routed using the routing group header
-`X-Trino-Routing-Group` as default.
+`FILE` rules are loaded when Trino Gateway starts and reloaded every
+`rulesRefreshPeriod`. A rule is not valid if its condition is blank, it has no
+actions, an action is blank, or its condition or an action fails to compile.
+Rules are evaluated by ascending `priority`; rules with equal priority keep the
+order of the file.
+
+By default, `failOnInvalidRule` is `true`, and a load fails if any rule is not
+valid. If the routing rules cannot be loaded when Trino Gateway starts, for
+example because the rules file cannot be parsed or a rule is not valid, an
+error is logged and requests fail. Loading is retried every
+`rulesRefreshPeriod`, and requests are routed by the rules as soon as a load
+succeeds. If a later reload fails, a warning is logged and the previously
+loaded rules stay in use until a reload succeeds.
+
+Set `failOnInvalidRule` to `false` to skip the rules that are not valid
+instead. Each skipped rule is logged and counted in the `SkippedRulesCount`
+metric, and the remaining rules still apply. Until the first successful load,
+requests are routed using the routing group header `X-Trino-Routing-Group`.
+A skipped rule has no effect, so a rule meant to reject queries with
+`rejectReason` that is not valid lets those queries through. Monitor
+`SkippedRulesCount` when you use this setting.
+
+```yaml
+routingRules:
+    rulesEngineEnabled: true
+    rulesType: FILE
+    rulesConfigPath: "app/config/routing_rules.yml"
+    failOnInvalidRule: false
+```
 
 ### Configuring API requests with HTTP client config
 

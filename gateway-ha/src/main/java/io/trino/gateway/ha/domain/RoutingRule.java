@@ -39,7 +39,7 @@ public record RoutingRule(
         requireNonNull(name, "name is null");
         description = requireNonNullElse(description, "");
         priority = requireNonNullElse(priority, 0);
-        actions = ImmutableList.copyOf(actions);
+        actions = ImmutableList.copyOf(requireNonNull(actions, "actions is null"));
         requireNonNull(condition, "condition is null");
     }
 }

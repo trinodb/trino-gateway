@@ -153,3 +153,12 @@ curl -X POST http://localhost:8080/webapp/updateRoutingRules \
         "condition": "updated condition"
     }'
 ```
+
+If the change is saved, but the routing rules then fail to load, for example
+because another rule is not valid and `failOnInvalidRule` is `true`, or do not
+finish loading within 5 seconds, the response has HTTP status 200 and a warning
+in `msg`. Routing keeps using the
+previously loaded rules until the rules load successfully. To check whether the
+routing rules loaded, call `GET /webapp/getRoutingRulesLoadError`. It returns
+the reason of the last failed load in `data`, or `null` if the last load
+succeeded.

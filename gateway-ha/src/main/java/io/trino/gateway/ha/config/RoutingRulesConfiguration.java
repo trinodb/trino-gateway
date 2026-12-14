@@ -25,6 +25,7 @@ public class RoutingRulesConfiguration
     private RulesExternalConfiguration rulesExternalConfiguration;
 
     private Duration rulesRefreshPeriod = new Duration(1, MINUTES);
+    private boolean failOnInvalidRule = true;
 
     public RoutingRulesConfiguration() {}
 
@@ -76,5 +77,15 @@ public class RoutingRulesConfiguration
     public void setRulesRefreshPeriod(Duration rulesRefreshPeriod)
     {
         this.rulesRefreshPeriod = rulesRefreshPeriod;
+    }
+
+    public boolean isFailOnInvalidRule()
+    {
+        return failOnInvalidRule;
+    }
+
+    public void setFailOnInvalidRule(boolean failOnInvalidRule)
+    {
+        this.failOnInvalidRule = failOnInvalidRule;
     }
 }
