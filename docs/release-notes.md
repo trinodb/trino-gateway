@@ -184,6 +184,7 @@ Changes:
   `sessionTimeout` configuration property to change the duration. Users must
   log in again after the upgrade.
   ([#717](https://github.com/trinodb/trino-gateway/issues/717))
+  ([GHSA-6q26-x7jg-7f5v](https://github.com/trinodb/trino-gateway/security/advisories/GHSA-6q26-x7jg-7f5v))
 * Add support for EC keys in [JWT authentication](security.md#jwt-authentication)
   and in OIDC ID token verification.
   ([#1425](https://github.com/trinodb/trino-gateway/issues/1425))
@@ -198,6 +199,7 @@ Changes:
   with the `proxyRequestConfiguration.requestSize` configuration property to
   allow larger requests.
   ([#1441](https://github.com/trinodb/trino-gateway/pull/1441))
+  ([GHSA-rh72-hm43-2hjw](https://github.com/trinodb/trino-gateway/security/advisories/GHSA-rh72-hm43-2hjw))
 * [:warning: Breaking change:](#breaking) Require a user with the `ADMIN` or
   `API` role for the [metrics and JMX endpoints](operation.md#monitoring) when
   authentication is configured. Add credentials to your monitoring clients. The
@@ -208,6 +210,7 @@ Changes:
   subpackages, such as resources of custom modules, unless their class or
   method has a `@RolesAllowed` annotation. `@PermitAll` does not exempt them.
   ([#1450](https://github.com/trinodb/trino-gateway/pull/1450))
+  ([GHSA-h9wx-w47w-c6fv](https://github.com/trinodb/trino-gateway/security/advisories/GHSA-h9wx-w47w-c6fv))
 * [:warning: Breaking change:](#breaking) Reject
   [routing rules](routing-rules.md#configure-routing-rules-with-a-file) that use
   reflection, class loading, `import` statements, or classes other than the
@@ -251,13 +254,16 @@ Changes:
   levels deep. Trino Gateway skips the
   [query analysis](routing-rules.md#configuration) of these queries.
   ([#1441](https://github.com/trinodb/trino-gateway/pull/1441))
+  ([GHSA-rh72-hm43-2hjw](https://github.com/trinodb/trino-gateway/security/advisories/GHSA-rh72-hm43-2hjw))
 * Prevent other websites from using the web UI login session of a user to send
   requests to Trino Gateway.
   ([#1377](https://github.com/trinodb/trino-gateway/pull/1377))
+  ([GHSA-8g9x-j7h6-q74h](https://github.com/trinodb/trino-gateway/security/advisories/GHSA-8g9x-j7h6-q74h))
 * Prevent the web UI login session cookie from overriding the credentials in
   the `Authorization` header of requests to the web UI and the Trino Gateway
   API.
   ([#1451](https://github.com/trinodb/trino-gateway/pull/1451))
+  ([GHSA-8g9x-j7h6-q74h](https://github.com/trinodb/trino-gateway/security/advisories/GHSA-8g9x-j7h6-q74h))
 * Prevent sending headers listed in `excludeHeaders` to the
   [external routing service](routing-rules.md#use-an-external-service-for-routing-rules)
   when the client uses a different casing for the header name, such as
@@ -269,6 +275,7 @@ Changes:
 * Fix the web UI login session staying in the browser after a user logs out
   with [OAuth authentication](security.md#oauthopenidconnect).
   ([#1443](https://github.com/trinodb/trino-gateway/pull/1443))
+  ([GHSA-6q26-x7jg-7f5v](https://github.com/trinodb/trino-gateway/security/advisories/GHSA-6q26-x7jg-7f5v))
 * Fix request failures when the `requestAnalyzerConfig.tokenUserField` claim
   of a JWT bearer token is not a string, such as a number, and
   `requestAnalyzerConfig.analyzeRequest` is set to `true`.
