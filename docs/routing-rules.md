@@ -40,22 +40,28 @@ headers](https://trino.io/docs/current/develop/client-protocol.html#client-reque
 or set a URL address to make an HTTP POST request and route based on the
 returned result.
 
-Routing rules are defined in a configuration file or implemented in separate,
-custom service application. The connection to the separate service is configured
-as a URL. It can implement any dynamic rule changes or other behavior.
+Routing rules are defined in a configuration file, stored in the Trino Gateway
+database, or implemented in separate, custom service application. The connection
+to the separate service is configured as a URL. It can implement any dynamic
+rule changes or other behavior.
 
 ### Enabling the routing rules engine
 
 To enable the routing rules engine, find the following lines in
 `config.yaml`:
 
-* Set `rulesEngineEnabled` to `true`, then `rulesType` as `FILE` or `EXTERNAL`.
+* Set `rulesEngineEnabled` to `true`, then `rulesType` as `FILE`, `EXTERNAL`,
+  or `DATABASE`.
 * If you set `rulesType: FILE`, then set `rulesConfigPath` to the path to your
   rules config file.
 * The rules file will be re-read every minute by default. You may change this by setting
   `rulesRefreshPeriod: Duration`, where duration is an airlift style Duration such as `30s`.
 * If you set `rulesType: EXTERNAL`, set `rulesExternalConfiguration` to the URL
   of an external service for routing rules processing.
+* If you set `rulesType: DATABASE`, rules are read from the `routing_rules`
+  table in the database configured under `dataStore`. `rulesRefreshPeriod`
+  applies the same way. See
+  [Store routing rules in the database](#store-routing-rules-in-the-database).
 * `rulesType` is by default `FILE` unless specified.
 
 ```yaml
@@ -79,19 +85,19 @@ routingRules:
 * Set `propagateErrors` to `true` to forward routing service errors to  
   clients if present in the response.
 
-`FILE` rules are loaded when Trino Gateway starts and reloaded every
-`rulesRefreshPeriod`. A rule is not valid if its condition is blank, it has no
-actions, an action is blank, or its condition or an action fails to compile.
-Rules are evaluated by ascending `priority`; rules with equal priority keep the
-order of the file.
+`FILE` and `DATABASE` rules are loaded and checked the same way. A rule is not
+valid if its condition is blank, it has no actions, an action is blank, or its
+condition or an action fails to compile. Rules are evaluated by ascending
+`priority`; rules with equal priority keep the order of the file, or are
+ordered by name for `DATABASE` rules.
 
 By default, `failOnInvalidRule` is `true`, and a load fails if any rule is not
 valid. If the routing rules cannot be loaded when Trino Gateway starts, for
-example because the rules file cannot be parsed or a rule is not valid, an
-error is logged and requests fail. Loading is retried every
-`rulesRefreshPeriod`, and requests are routed by the rules as soon as a load
-succeeds. If a later reload fails, a warning is logged and the previously
-loaded rules stay in use until a reload succeeds.
+example because the rules file cannot be parsed, a rule is not valid, or the
+database is unreachable, an error is logged and requests fail. Loading is
+retried every `rulesRefreshPeriod`, and requests are routed by the rules as
+soon as a load succeeds. If a later reload fails, a warning is logged and the
+previously loaded rules stay in use until a reload succeeds.
 
 Set `failOnInvalidRule` to `false` to skip the rules that are not valid
 instead. Each skipped rule is logged and counted in the `SkippedRulesCount`
@@ -258,6 +264,109 @@ condition: 'request.getHeader("X-Trino-Client-Tags") contains "label=foo"'
 ```
 
 If no rules match, then the request is routed to the configured default routing group.
+
+### Store routing rules in the database
+
+With `rulesType: DATABASE`, rules live in the `routing_rules` table, which
+Trino Gateway creates in its database (PostgreSQL, MySQL, or Oracle) through
+its schema migrations. Rules keep the same semantics as file-based rules, and
+every Trino Gateway replica reads the same rules, so changes do not require a
+restart or redeployment.
+
+```yaml
+routingRules:
+    rulesEngineEnabled: true
+    rulesType: DATABASE
+    rulesRefreshPeriod: 30s
+```
+
+| Column           | Description                                                     |
+|------------------|-----------------------------------------------------------------|
+| `name`           | Primary key. Unique rule name.                                  |
+| `description`    | Optional description.                                           |
+| `priority`       | Required integer. See [Rule priority](#rule-priority).          |
+| `actions`        | JSON array of MVEL action strings.                              |
+| `rule_condition` | MVEL condition. Named `rule_condition` because `CONDITION` is a reserved word in MySQL. |
+
+Rules are evaluated in ascending `priority`. Rules with the same priority are
+evaluated in ascending `name` order, compared case-sensitively and
+independently of the database collation. Among equal-priority rules that set
+`routingGroup`, the rule whose name sorts last wins.
+
+The uniqueness of `name` follows the database collation. With the default
+collation of MySQL, names are compared case-insensitively, so for example
+`airflow` and `Airflow` cannot both exist. Use names that differ in more than
+case to keep the rules portable between databases.
+
+Rules can also be managed with SQL against the Trino Gateway database, for
+example:
+
+```sql
+INSERT INTO routing_rules (name, description, priority, actions, rule_condition)
+VALUES (
+    'airflow',
+    'if query from airflow, route to etl group',
+    0,
+    '["result.put(\"routingGroup\", \"etl\")"]',
+    'request.getHeader("X-Trino-Source") == "airflow"');
+
+DELETE FROM routing_rules WHERE name = 'airflow';
+```
+
+Rules written with SQL are not validated before they are saved. At the next
+refresh, a row that is not valid fails the load, or, with
+`failOnInvalidRule: false`, is logged and skipped while the remaining rules
+stay active. If `actions` is not a JSON array of strings, the rule is read as
+having no actions, so it is not valid and is shown as **Not applied** with the
+reason "actions is not a JSON array of strings"; edit the rule to replace its
+actions.
+Rule conditions and actions run inside Trino Gateway, so restrict write access
+to the `routing_rules` table to the operators who are allowed to change routing.
+
+A rule change is applied right away on the replica that handled the API
+request. Other replicas apply it at their next refresh, up to
+`rulesRefreshPeriod` later. If the rules fail to load, for example because
+another rule is not valid and `failOnInvalidRule` is `true`, the change is
+saved but not applied, and the API response includes a warning. Routing keeps
+using the previously loaded rules until a load succeeds.
+
+#### Monitor routing rules
+
+`FILE` and `DATABASE` rules export the following metrics on the `/metrics`
+endpoint:
+
+| Metric | Description |
+|--------|-------------|
+| `io_trino_gateway_ha_router_name_RulesEngineRoutingGroupSelector_RefreshFailures` | Number of failed rule loads since startup. |
+| `io_trino_gateway_ha_router_name_RulesEngineRoutingGroupSelector_SecondsSinceLastSuccessfulRefresh` | Seconds since the rules were last loaded successfully, or `-1` if they have never loaded. |
+| `io_trino_gateway_ha_router_name_RulesEngineRoutingGroupSelector_LoadedRulesCount` | Number of rules in use. |
+| `io_trino_gateway_ha_router_name_RulesEngineRoutingGroupSelector_SkippedRulesCount` | Number of stored rules skipped on the last load because they are not valid. |
+| `io_trino_gateway_ha_router_name_RulesEngineRoutingGroupSelector_RuleEvaluationFailures` | Number of times a rule threw while routing a request, since startup. |
+
+`RefreshFailures` and `RuleEvaluationFailures` only increase, but they are
+exported as gauges. Alert on their increase over time, for example with
+`increase()`, not on the raw value. Example Prometheus alerts:
+
+```yaml
+- alert: TrinoGatewayRoutingRulesRefreshFailing
+  expr: increase(io_trino_gateway_ha_router_name_RulesEngineRoutingGroupSelector_RefreshFailures[5m]) > 0
+  for: 5m
+- alert: TrinoGatewayRoutingRulesNeverLoaded
+  expr: io_trino_gateway_ha_router_name_RulesEngineRoutingGroupSelector_SecondsSinceLastSuccessfulRefresh == -1
+  for: 5m
+- alert: TrinoGatewayRoutingRulesStale
+  expr: io_trino_gateway_ha_router_name_RulesEngineRoutingGroupSelector_SecondsSinceLastSuccessfulRefresh > 600
+- alert: TrinoGatewayRoutingRulesSkipped
+  expr: io_trino_gateway_ha_router_name_RulesEngineRoutingGroupSelector_SkippedRulesCount > 0
+- alert: TrinoGatewayRoutingRuleEvaluationFailing
+  expr: increase(io_trino_gateway_ha_router_name_RulesEngineRoutingGroupSelector_RuleEvaluationFailures[5m]) > 0
+```
+
+`RuleEvaluationFailures` also counts rules that throw on purpose to reject a
+query, so with such a rule, `TrinoGatewayRoutingRuleEvaluationFailing` fires
+every time a query is rejected. In that case, raise the threshold above the
+number of rejections you expect in the window, for example `> 10` if a few
+rejected queries every five minutes are normal.
 
 ### TrinoStatus
 
@@ -499,8 +608,9 @@ you to express your routing logic.
 #### Rule priority
 
 You can assign an integer value `priority` to a rule. The lower this integer is,
-the earlier it fires. If the priority is not specified, the priority defaults to
-`INT_MAX`. Following is an example with priorities:
+the earlier it fires. In a rules file, if the priority is not specified, the
+priority defaults to `0`. In the `routing_rules` table, `priority` is required.
+Following is an example with priorities:
 
 ```yaml
 ---
