@@ -30,6 +30,7 @@ import static java.util.Objects.requireNonNullElse;
 import static java.util.concurrent.TimeUnit.SECONDS;
 
 /// Manager for routing rules that validates rules before delegating to a [RoutingRulesStore].
+/// The store implementation is determined by the configuration (FILE or DATABASE).
 /// After a successful modification, refreshes the routing group selector and waits for it,
 /// so the change is in effect on this pod, and shown in the rule status, when the call returns,
 /// unless the rules fail to load, which is reported with [RoutingRulesNotAppliedException].

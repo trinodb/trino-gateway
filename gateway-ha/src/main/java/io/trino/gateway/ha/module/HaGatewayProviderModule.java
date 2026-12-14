@@ -42,9 +42,11 @@ import io.trino.gateway.ha.config.HaGatewayConfiguration;
 import io.trino.gateway.ha.config.OAuth2GatewayCookieConfigurationPropertiesProvider;
 import io.trino.gateway.ha.config.RoutingRulesConfiguration;
 import io.trino.gateway.ha.config.RulesExternalConfiguration;
+import io.trino.gateway.ha.config.RulesType;
 import io.trino.gateway.ha.config.WriteBufferConfiguration;
 import io.trino.gateway.ha.persistence.JdbcConnectionManager;
 import io.trino.gateway.ha.router.BackendStateManager;
+import io.trino.gateway.ha.router.DatabaseRoutingRulesStore;
 import io.trino.gateway.ha.router.FileRoutingRulesStore;
 import io.trino.gateway.ha.router.ForRouter;
 import io.trino.gateway.ha.router.GatewayBackendManager;
@@ -143,9 +145,14 @@ public class HaGatewayProviderModule
 
     @Provides
     @Singleton
-    public RoutingRulesStore getRoutingRulesStore()
+    public RoutingRulesStore getRoutingRulesStore(JdbcConnectionManager connectionManager)
     {
-        return new FileRoutingRulesStore(configuration.getRoutingRules().getRulesConfigPath());
+        RoutingRulesConfiguration routingRulesConfig = configuration.getRoutingRules();
+        if (routingRulesConfig.getRulesType() == RulesType.DATABASE) {
+            return new DatabaseRoutingRulesStore(connectionManager);
+        }
+        // Default to file-based storage (includes FILE and EXTERNAL types)
+        return new FileRoutingRulesStore(routingRulesConfig.getRulesConfigPath());
     }
 
     @Provides
@@ -189,7 +196,7 @@ public class HaGatewayProviderModule
         return null;
     }
 
-    /// The selector for FILE routing rules, or empty when routing by header or by an EXTERNAL service.
+    /// The selector for FILE and DATABASE routing rules, or empty when routing by header or by an EXTERNAL service.
     @Provides
     @Singleton
     public static Optional<RulesEngineRoutingGroupSelector> getRulesEngineRoutingGroupSelector(

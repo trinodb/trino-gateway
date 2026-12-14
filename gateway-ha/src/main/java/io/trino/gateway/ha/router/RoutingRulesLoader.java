@@ -94,7 +94,7 @@ final class RoutingRulesLoader
                 log.error(e, "Skipping routing rule '%s' because it is not valid", rule.name());
             }
         }
-        // A stable sort, so equal priorities keep the store's order, which is the file order for FILE
+        // A stable sort, so equal priorities keep the store's order: file order for FILE, name for DATABASE
         compiled.sort(Comparator.comparing(RoutingRule::getPriority));
         return new LoadedRoutingRules(ImmutableList.copyOf(compiled), skipped, changedOrRemovedRuleNames);
     }

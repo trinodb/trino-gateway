@@ -43,7 +43,8 @@ import static java.util.Objects.requireNonNullElse;
 import static java.util.concurrent.Executors.newSingleThreadScheduledExecutor;
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
 
-/// Evaluates MVEL routing rules read from a [RoutingRulesStore]. Rules are
+/// Evaluates MVEL routing rules read from a [RoutingRulesStore]. FILE and DATABASE rules
+/// share this class, so they load, compile, and validate rules the same way. Rules are
 /// reloaded in the background every `rulesRefreshPeriod`. If a reload fails, the previously
 /// loaded rules stay in use. Rules are evaluated by ascending priority; equal priorities keep
 /// the store's order.

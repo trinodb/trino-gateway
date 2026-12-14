@@ -22,7 +22,8 @@ import java.util.Map;
 /// Implementations can use different backends (file, database, etc.).
 public interface RoutingRulesStore
 {
-    /// Get all routing rules. The file store returns them in file order.
+    /// Get all routing rules. The file store returns them in file order;
+    /// the database store returns them in evaluation order (priority ascending, then name).
     List<RoutingRule> getRoutingRules();
 
     /// Get all routing rules, as [#getRoutingRules()] does, together with the rules whose stored values could not be read.
