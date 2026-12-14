@@ -85,6 +85,8 @@ export const routingRules = [
     priority: 1,
     condition: 'request.getHeader("X-Trino-Source") == "airflow"',
     actions: ['result.put("routingGroup", "etl")'],
+    active: true,
+    error: null,
   },
   {
     name: 'adhoc',
@@ -92,6 +94,8 @@ export const routingRules = [
     priority: 0,
     condition: 'true',
     actions: ['result.put("routingGroup", "adhoc")'],
+    active: true,
+    error: null,
   },
 ]
 
@@ -127,7 +131,7 @@ export interface MockOptions {
 const ok = (data: unknown) => ({
   status: 200,
   contentType: 'application/json',
-  body: JSON.stringify({ code: 200, msg: 'ok', data }),
+  body: JSON.stringify({ code: 200, msg: 'Successful.', data }),
 })
 
 export class MockApi {
@@ -157,7 +161,10 @@ export class MockApi {
       '/webapp/deleteBackend': true,
       '/webapp/findQueryHistory': history,
       '/webapp/getRoutingRules': routingRules,
-      '/webapp/updateRoutingRules': {},
+      '/webapp/getRoutingRulesLoadError': null,
+      '/webapp/updateRoutingRules': routingRules,
+      '/webapp/createRoutingRule': routingRules,
+      '/webapp/deleteRoutingRule': routingRules,
     }
 
     const handler = async (route: Route) => {

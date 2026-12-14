@@ -93,9 +93,15 @@ const en_US = {
   },
   RoutingRules: {
       Update: "Routing rule updated successfully",
-      ErrorUpdate: "Failed to update routing rule",
-      ErrorFetch: "Failed to fetch routing rules"
-  },
+      ErrorFetch: "Failed to fetch routing rules",
+      Add: "Add rule",
+      Create: "Routing rule created successfully",
+      Delete: "Routing rule deleted successfully",
+      DeleteConfirm: "Delete this routing rule?",
+      ActionsHint: "One MVEL action per line",
+      NotApplied: "Not applied",
+      Errors: "Errors",
+      LoadError: "Routing rules are not applied. Routing uses the rules that last loaded successfully on this Trino Gateway instance.",  },
 };
 
 type DeepPartial<T> = T extends object
