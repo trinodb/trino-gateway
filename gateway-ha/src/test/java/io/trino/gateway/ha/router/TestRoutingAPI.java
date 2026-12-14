@@ -29,8 +29,6 @@ import okhttp3.Response;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.trino.TrinoContainer;
 
@@ -38,24 +36,16 @@ import java.io.File;
 import java.util.List;
 
 import static io.trino.gateway.ha.util.TestcontainersUtils.createPostgreSqlContainer;
-import static io.trino.gateway.ha.util.TestcontainersUtils.createTrinoContainer;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.testcontainers.utility.MountableFile.forClasspathResource;
 
-@Testcontainers
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 final class TestRoutingAPI
 {
     public static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
     private final OkHttpClient httpClient = new OkHttpClient();
-
-    @Container
-    private static final TrinoContainer TRINO = createTrinoContainer()
-            .withCopyFileToContainer(forClasspathResource("trino-config.properties"), "/etc/trino/config.properties");
-
-    @Container
-    private static final PostgreSQLContainer POSTGRESQL = createPostgreSqlContainer();
-
+    private TrinoContainer trino;
+    private final PostgreSQLContainer postgresql = createPostgreSqlContainer();
     int routerPort = 21001 + (int) (Math.random() * 1000);
     int backendPort;
 
@@ -63,11 +53,17 @@ final class TestRoutingAPI
     void setup()
             throws Exception
     {
-        backendPort = TRINO.getMappedPort(8080);
+        trino = new TrinoContainer("trinodb/trino");
+        trino.withCopyFileToContainer(forClasspathResource("trino-config.properties"), "/etc/trino/config.properties");
+        trino.start();
+
+        backendPort = trino.getMappedPort(8080);
+
+        postgresql.start();
 
         // seed database
         File testConfigFile =
-                HaGatewayTestUtils.buildGatewayConfig(POSTGRESQL, routerPort, "test-config-with-routing-rules-api.yml");
+                HaGatewayTestUtils.buildGatewayConfig(postgresql, routerPort, "test-config-with-routing-rules-api.yml");
         // Start Gateway
         String[] args = {testConfigFile.getAbsolutePath()};
         HaGatewayLauncher.main(args);
@@ -91,15 +87,33 @@ final class TestRoutingAPI
         JsonNode rootNode = OBJECT_MAPPER.readTree(responseBody);
         JsonNode dataNode = rootNode.path("data");
 
-        JsonCodec<RoutingRule[]> responseCodec = JsonCodec.jsonCodec(RoutingRule[].class);
-        RoutingRule[] routingRules = responseCodec.fromJson(dataNode.toString());
-
         assertThat(response.code()).isEqualTo(200);
-        assertThat(routingRules[0].name()).isEqualTo("airflow");
-        assertThat(routingRules[0].description()).isEqualTo("if query from airflow, route to etl group");
-        assertThat(routingRules[0].priority()).isEqualTo(0);
-        assertThat(routingRules[0].condition()).isEqualTo("request.getHeader(\"X-Trino-Source\") == \"airflow\"");
-        assertThat(routingRules[0].actions()).first().isEqualTo("result.put(\"routingGroup\", \"etl\")");
+        // The UI reads the rule's fields at the top level, next to the status
+        JsonNode firstRule = dataNode.get(0);
+        assertThat(firstRule.get("name").asText()).isEqualTo("airflow");
+        assertThat(firstRule.get("description").asText()).isEqualTo("if query from airflow, route to etl group");
+        assertThat(firstRule.get("priority").asInt()).isEqualTo(0);
+        assertThat(firstRule.get("condition").asText()).isEqualTo("request.getHeader(\"X-Trino-Source\") == \"airflow\"");
+        assertThat(firstRule.get("actions").get(0).asText()).isEqualTo("result.put(\"routingGroup\", \"etl\")");
+        assertThat(firstRule.has("rule")).isFalse();
+        assertThat(dataNode).allSatisfy(rule -> {
+            assertThat(rule.get("active").asBoolean()).isTrue();
+            assertThat(rule.hasNonNull("error")).isFalse();
+        });
+    }
+
+    @Test
+    void testGetRoutingRulesLoadErrorAPI()
+            throws Exception
+    {
+        Request request = new Request.Builder()
+                .url("http://localhost:" + routerPort + "/webapp/getRoutingRulesLoadError")
+                .get()
+                .build();
+        try (Response response = httpClient.newCall(request).execute()) {
+            assertThat(response.code()).isEqualTo(200);
+            assertThat(OBJECT_MAPPER.readTree(response.body().string()).hasNonNull("data")).isFalse();
+        }
     }
 
     @Test
@@ -172,5 +186,20 @@ final class TestRoutingAPI
         assertThat(response.code()).isEqualTo(200);
         assertThat(uiConfiguration.getDisablePages()).containsExactly("routing-rules");
         assertThat(uiConfiguration.getQueryLinkType()).isEqualTo(QueryLinkType.QUERY_HTML);
+    }
+
+    @Test
+    void testUpdateRoutingRuleWithoutActionsRejected()
+            throws Exception
+    {
+        RequestBody requestBody = RequestBody.create("{\"name\": \"airflow\", \"condition\": \"true\"}", MediaType.parse("application/json; charset=utf-8"));
+        Request request = new Request.Builder()
+                .url("http://localhost:" + routerPort + "/webapp/updateRoutingRules")
+                .post(requestBody)
+                .build();
+        try (Response response = httpClient.newCall(request).execute()) {
+            assertThat(response.code()).isEqualTo(400);
+            assertThat(response.body().string()).contains("actions is null");
+        }
     }
 }

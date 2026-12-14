@@ -53,6 +53,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.concurrent.TimeUnit.HOURS;
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -543,6 +544,7 @@ final class TestRoutingGroupSelector
     }
 
     @Test
+    @SuppressWarnings("deprecation")
     void testByRoutingRulesEngineFileChange()
             throws Exception
     {
@@ -560,36 +562,99 @@ final class TestRoutingGroupSelector
                     - "result.put(\\"routingGroup\\", \\"etl\\")\"""");
         }
 
-        Duration refreshPeriod = new Duration(1, MILLISECONDS);
-        RoutingGroupSelector routingGroupSelector =
-                RoutingGroupSelector.byRoutingRulesEngine(file.getPath(), refreshPeriod, requestAnalyzerConfig);
+        Duration refreshPeriod = new Duration(50, MILLISECONDS);
+        // Construction alone loads the rules, as before rules were loaded in the background
+        FileBasedRoutingGroupSelector routingGroupSelector =
+                new FileBasedRoutingGroupSelector(file.getPath(), refreshPeriod, requestAnalyzerConfig);
+        try {
+            HttpServletRequest mockRequest = new QueryRequestMock()
+                    .httpHeader(TRINO_SOURCE_HEADER, "airflow")
+                    .requestAnalyzerConfig(requestAnalyzerConfig)
+                    .getHttpServletRequest();
+
+            String routingGroup = routingGroupSelector.findRoutingDestination(mockRequest).routingGroup();
+            assertThat(routingGroup).isEqualTo("etl");
+
+            try (BufferedWriter writer = Files.newBufferedWriter(tempPath, UTF_8)) {
+                writer.write(
+                        """
+                        ---
+                        name: "airflow2"
+                        description: "updated rule"
+                        condition: "request.getHeader(\\"X-Trino-Source\\") == \\"airflow\\""
+                        actions:
+                        - "result.put(\\"routingGroup\\", \\"etl2\\")\""""); // change from etl to etl2
+            }
+
+            // Trigger refresh and wait for it to complete
+            routingGroupSelector.triggerRefresh().get();
+
+            when(mockRequest.getHeader(TRINO_SOURCE_HEADER)).thenReturn("airflow");
+            routingGroup = routingGroupSelector.findRoutingDestination(mockRequest).routingGroup();
+
+            assertThat(routingGroup).isEqualTo("etl2");
+        }
+        finally {
+            routingGroupSelector.stop();
+            Files.deleteIfExists(tempPath);
+        }
+    }
+
+    @Test
+    @SuppressWarnings("deprecation")
+    void testByRoutingRulesEngineRuleThatFailsToCompile()
+            throws Exception
+    {
+        Path tempPath = Files.createTempFile("routing_rules", ".yml");
+        File file = tempPath.toFile();
+        try (BufferedWriter writer = Files.newBufferedWriter(tempPath, UTF_8)) {
+            writer.write(
+                    """
+                    ---
+                    name: "good"
+                    condition: "request.getHeader(\\"X-Trino-Source\\") == \\"airflow\\""
+                    actions:
+                    - "result.put(\\"routingGroup\\", \\"etl\\")"
+                    ---
+                    name: "broken"
+                    condition: "request.getHeader("
+                    actions:
+                    - "result.put(\\"routingGroup\\", \\"broken\\")"
+                    """);
+        }
 
         HttpServletRequest mockRequest = new QueryRequestMock()
                 .httpHeader(TRINO_SOURCE_HEADER, "airflow")
                 .requestAnalyzerConfig(requestAnalyzerConfig)
                 .getHttpServletRequest();
 
-        String routingGroup = routingGroupSelector.findRoutingDestination(mockRequest).routingGroup();
-        assertThat(routingGroup).isEqualTo("etl");
-
-        try (BufferedWriter writer = Files.newBufferedWriter(tempPath, UTF_8)) {
-            writer.write(
-                    """
-                    ---
-                    name: "airflow2"
-                    description: "updated rule"
-                    condition: "request.getHeader(\\"X-Trino-Source\\") == \\"airflow\\""
-                    actions:
-                    - "result.put(\\"routingGroup\\", \\"etl2\\")\""""); // change from etl to etl2
+        // By default, a broken rule fails requests
+        FileBasedRoutingGroupSelector failingSelector =
+                new FileBasedRoutingGroupSelector(file.getPath(), new Duration(1, HOURS), requestAnalyzerConfig);
+        try {
+            assertThatThrownBy(() -> failingSelector.findRoutingDestination(mockRequest))
+                    .isInstanceOf(IllegalStateException.class);
+            assertThat(failingSelector.getSkippedRulesCount()).isEqualTo(1);
+            assertThat(failingSelector.getRefreshFailures()).isEqualTo(1);
         }
-        Thread.sleep(2 * refreshPeriod.toMillis());
+        finally {
+            failingSelector.stop();
+        }
 
-        when(mockRequest.getHeader(TRINO_SOURCE_HEADER)).thenReturn("airflow");
-        routingGroup = routingGroupSelector.findRoutingDestination(mockRequest).routingGroup();
-
-        assertThat(routingGroup).isEqualTo("etl2");
-
-        file.deleteOnExit();
+        // With failOnInvalidRule disabled, the broken rule is skipped and the valid rule still applies
+        RulesEngineRoutingGroupSelector skippingSelector = new RulesEngineRoutingGroupSelector(
+                new FileRoutingRulesStore(file.getPath()), new Duration(1, HOURS), false, requestAnalyzerConfig);
+        skippingSelector.start();
+        try {
+            assertThat(skippingSelector.findRoutingDestination(mockRequest).routingGroup()).isEqualTo("etl");
+            assertThat(skippingSelector.getLoadedRulesCount()).isEqualTo(1);
+            assertThat(skippingSelector.getSkippedRulesCount()).isEqualTo(1);
+            assertThat(skippingSelector.getRefreshFailures()).isZero();
+        }
+        finally {
+            skippingSelector.stop();
+            Files.deleteIfExists(tempPath);
+        }
     }
 
     private Stream<Arguments> provideTableExtractionQueries()
