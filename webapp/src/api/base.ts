@@ -54,6 +54,11 @@ export class ClientApi {
   }
 
   async post(url: string, body: Record<string, any> = {}): Promise<any> {
+    return (await this.postResult(url, body)).data;
+  }
+
+  // Like post, but also returns msg, which can carry a warning for a request that succeeded
+  async postResult(url: string, body: Record<string, any> = {}): Promise<{ data: any, msg: string }> {
     this.validateTokenBeforeRequest(url);
     const res: Response = await this.request(
       this.path(url),
@@ -97,7 +102,7 @@ export class ClientApi {
       });
       throw new Error(resJson.msg);
     }
-    return resJson.data;
+    return { data: resJson.data, msg: resJson.msg };
   }
 
   async postForm(url: string, formData: FormData = new FormData()): Promise<any> {

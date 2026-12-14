@@ -115,6 +115,9 @@ routingRules:
     failOnInvalidRule: false
 ```
 
+In both modes, the **Routing rules** page marks rules that are not valid as
+**Not applied** and shows the reason.
+
 ### Configuring API requests with HTTP client config
 
 You can configure the HTTP client by adding the following configuration to
