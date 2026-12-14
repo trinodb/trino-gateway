@@ -6,7 +6,7 @@
     <parent>
         <groupId>io.trino.gateway</groupId>
         <artifactId>trino-gateway-parent</artifactId>
-        <version>23</version>
+        <version>24-SNAPSHOT</version>
         <relativePath>../</relativePath>
     </parent>
 
