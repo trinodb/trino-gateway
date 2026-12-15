@@ -1,5 +1,47 @@
 # Release notes
 
+## 2027
+
+### Trino Gateway 24 (Planned Date) { id="24" }
+
+Artifacts:
+
+* [JAR file gateway-ha-24-jar-with-dependencies.jar](https://repo1.maven.org/maven2/io/trino/gateway/gateway-ha/24/gateway-ha-24-jar-with-dependencies.jar)
+* Container image `trinodb/trino-gateway:24`
+* Source code as
+  [tar.gz](https://github.com/trinodb/trino-gateway/archive/refs/tags/24.tar.gz)
+  or [zip](https://github.com/trinodb/trino-gateway/archive/refs/tags/24.zip)
+* [Trino Helm chart](https://trinodb.github.io/charts/) `trino/trino-gateway` version `1.24.0`
+
+Changes:
+
+**General**
+
+* [:warning: Breaking change:](#breaking) Update Jackson from version 2 to
+  version 3. Custom [router modules](routers.md#add-router-provider-module)
+  that use Jackson classes must change to the classes in the `tools.jackson`
+  packages, and must be compiled with Trino Gateway 24.
+  ([#1528](https://github.com/trinodb/trino-gateway/pull/1528))
+
+**Security**
+
+* [:warning: Breaking change:](#breaking) Reject POST requests to the
+  [API of Trino Gateway](gateway-api.md) and the `/entity` endpoint that
+  declare a content type other than `application/json` with HTTP status 415,
+  such as requests sent with `curl -d` without a `Content-Type` header. Add
+  the `Content-Type: application/json` header to such requests.
+  ([#1537](https://github.com/trinodb/trino-gateway/issues/1537))
+
+**UI**
+
+**Helm chart**
+
+More details and a list of all merged pull requests are [available in the
+milestone 24
+list](https://github.com/trinodb/trino-gateway/pulls?q=is%3Apr+milestone%3A24+is%3Aclosed)
+and the [GitHub release section for version
+24](https://github.com/trinodb/trino-gateway/releases/tag/24).
+
 ## Older releases
 
 The release notes of older releases are on separate pages for each year.
