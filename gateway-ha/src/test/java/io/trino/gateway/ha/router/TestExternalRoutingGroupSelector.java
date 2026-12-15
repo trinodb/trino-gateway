@@ -16,6 +16,7 @@ package io.trino.gateway.ha.router;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.Multimap;
+import io.airlift.http.client.HeaderName;
 import io.airlift.http.client.HttpClient;
 import io.airlift.http.client.JsonBodyGenerator;
 import io.airlift.http.client.JsonResponseHandler;
@@ -222,6 +223,80 @@ final class TestExternalRoutingGroupSelector
     }
 
     @Test
+    void testAdditionalHeaders()
+            throws Exception
+    {
+        RulesExternalConfiguration rulesExternalConfiguration = provideRoutingRuleExternalConfig();
+        rulesExternalConfiguration.setAdditionalHeaders(ImmutableMap.of("X-Routing-Token", "configured-token"));
+
+        HttpServletRequest mockRequest = prepareMockRequest();
+        setMockHeaders(mockRequest);
+
+        Request request = executeAndCaptureRequest(rulesExternalConfiguration, mockRequest);
+        assertThat(request.getHeaders().get(HeaderName.of("X-Routing-Token"))).containsExactly("configured-token");
+        assertThat(request.getHeaders().get(HeaderName.of("Accept-Encoding"))).containsExactly("gzip", "deflate", "br");
+    }
+
+    @Test
+    void testAdditionalHeadersReplaceClientHeadersIgnoringCase()
+            throws Exception
+    {
+        RulesExternalConfiguration rulesExternalConfiguration = provideRoutingRuleExternalConfig();
+        rulesExternalConfiguration.setAdditionalHeaders(ImmutableMap.of("X-Routing-Token", "configured-token"));
+
+        HttpServletRequest mockRequest = prepareMockRequest();
+        when(mockRequest.getHeaderNames()).thenReturn(Collections.enumeration(List.of("x-routing-token", "x-trino-user")));
+        when(mockRequest.getHeaders("x-routing-token")).thenReturn(Collections.enumeration(List.of("client-token")));
+        when(mockRequest.getHeaders("x-trino-user")).thenReturn(Collections.enumeration(List.of("test-user")));
+
+        Request request = executeAndCaptureRequest(rulesExternalConfiguration, mockRequest);
+        assertThat(request.getHeaders().get(HeaderName.of("X-Routing-Token"))).containsExactly("configured-token");
+        assertThat(request.getHeaders().get(HeaderName.of("X-Trino-User"))).containsExactly("test-user");
+    }
+
+    @Test
+    void testAdditionalHeadersOverlapWithExcludeHeaders()
+            throws Exception
+    {
+        RulesExternalConfiguration rulesExternalConfiguration = provideRoutingRuleExternalConfig();
+        rulesExternalConfiguration.setExcludeHeaders(List.of("Authorization"));
+        rulesExternalConfiguration.setAdditionalHeaders(ImmutableMap.of("Authorization", "Bearer configured-token"));
+
+        HttpServletRequest mockRequest = prepareMockRequest();
+        when(mockRequest.getHeaderNames()).thenReturn(Collections.enumeration(List.of("authorization")));
+        when(mockRequest.getHeaders("authorization")).thenReturn(Collections.enumeration(List.of("Bearer client-token")));
+
+        HttpClient client = mock(HttpClient.class);
+        ArgumentCaptor<Request> requestCaptor = ArgumentCaptor.forClass(Request.class);
+        when(client.execute(requestCaptor.capture(), any())).thenReturn(new ExternalRouterResponse(
+                "test-group",
+                ImmutableList.of(),
+                ImmutableMap.of("Authorization", "Bearer returned-token", "X-Header", "returned-value")));
+
+        RoutingSelectorResponse response = RoutingGroupSelector.byRoutingExternal(client, rulesExternalConfiguration, requestAnalyzerConfig)
+                .findRoutingDestination(mockRequest);
+
+        assertThat(requestCaptor.getValue().getHeaders().get(HeaderName.of("Authorization"))).containsExactly("Bearer configured-token");
+        // excludeHeaders still applies to the headers returned by the external routing service
+        assertThat(response.externalHeaders()).isEqualTo(ImmutableMap.of("X-Header", "returned-value"));
+    }
+
+    @Test
+    void testAdditionalHeadersNotSet()
+            throws Exception
+    {
+        RulesExternalConfiguration rulesExternalConfiguration = provideRoutingRuleExternalConfig();
+        rulesExternalConfiguration.setAdditionalHeaders(null);
+
+        HttpServletRequest mockRequest = prepareMockRequest();
+        when(mockRequest.getHeaderNames()).thenReturn(Collections.enumeration(List.of("X-Routing-Token")));
+        when(mockRequest.getHeaders("X-Routing-Token")).thenReturn(Collections.enumeration(List.of("client-token")));
+
+        Request request = executeAndCaptureRequest(rulesExternalConfiguration, mockRequest);
+        assertThat(request.getHeaders().get(HeaderName.of("X-Routing-Token"))).containsExactly("client-token");
+    }
+
+    @Test
     void testFindRoutingDestinationWithHeaderValues()
             throws Exception
     {
@@ -396,6 +471,18 @@ final class TestExternalRoutingGroupSelector
         // Execute & Verify
         assertThatThrownBy(() -> selector.findRoutingDestination(mockRequest))
                 .isInstanceOfSatisfying(WebApplicationException.class, e -> assertThat(e.getResponse().getStatus()).isEqualTo(400));
+    }
+
+    private Request executeAndCaptureRequest(RulesExternalConfiguration rulesExternalConfiguration, HttpServletRequest mockRequest)
+            throws Exception
+    {
+        HttpClient client = mock(HttpClient.class);
+        ArgumentCaptor<Request> requestCaptor = ArgumentCaptor.forClass(Request.class);
+        when(client.execute(requestCaptor.capture(), any())).thenReturn(new ExternalRouterResponse("test-group", null, ImmutableMap.of()));
+
+        RoutingGroupSelector.byRoutingExternal(client, rulesExternalConfiguration, requestAnalyzerConfig)
+                .findRoutingDestination(mockRequest);
+        return requestCaptor.getValue();
     }
 
     private HttpServletRequest prepareMockRequest()
