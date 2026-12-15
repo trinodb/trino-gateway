@@ -39,6 +39,9 @@ routing service is trusted like an operator of Trino Gateway itself:
   sends to the Trino clusters, including credentials such as the
   `Authorization` header and the user in the `X-Trino-User` header, unless the
   header is listed in `excludeHeaders`.
+- Trino Gateway sends the headers configured in `additionalHeaders` to the
+  external routing service with every request. Clients cannot override them.
+  Trino Gateway does not send them to the Trino clusters.
 
 Use only an external routing service that you operate or trust. Add the
 headers that the external routing service does not need, such as

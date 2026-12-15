@@ -74,6 +74,8 @@ routingRules:
         excludeHeaders:
             - 'Authorization'
             - 'Accept-Encoding'
+        additionalHeaders:
+            X-Routing-Token: ${ENV:ROUTING_SERVICE_TOKEN}
         propagateErrors: false
 ```
 
@@ -82,6 +84,23 @@ routingRules:
   corresponding header values from being sent in the POST request.
 * Check headers to exclude when making API requests, specifics depend on the
   network configuration.
+* Set `additionalHeaders` to send fixed headers with every request to the
+  external routing service, for example a token that authenticates Trino
+  Gateway.
+* A header in `additionalHeaders` replaces any client request header with the
+  same name, compared case-insensitively. It is sent to the external routing
+  service even if the name is also in `excludeHeaders`, which still applies to
+  the client request header and to the headers that the external routing service
+  returns.
+* Trino Gateway fails to start if `additionalHeaders` is not valid, for example
+  if it contains `Content-Length`, `Content-Type`, or `Host`, or if a value
+  contains a control character, such as a trailing newline from a secret file.
+* Use [environment variables](installation.md#secrets-in-configuration-file),
+  such as `${ENV:ROUTING_SERVICE_TOKEN}`, for secret values in
+  `additionalHeaders`.
+* If the external routing service rejects the request, for example because of
+  an invalid token, Trino Gateway logs the error and routes the query using the
+  `X-Trino-Routing-Group` header.
 * Set `propagateErrors` to `true` to forward routing service errors to  
   clients if present in the response.
 
