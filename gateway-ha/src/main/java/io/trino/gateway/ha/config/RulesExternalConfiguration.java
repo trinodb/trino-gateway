@@ -13,13 +13,17 @@
  */
 package io.trino.gateway.ha.config;
 
+import com.google.common.collect.ImmutableMap;
+
 import java.util.List;
+import java.util.Map;
 
 public class RulesExternalConfiguration
 {
     private String urlPath;
     private List<String> excludeHeaders;
     private boolean propagateErrors;
+    private Map<String, String> additionalHeaders = ImmutableMap.of();
 
     public String getUrlPath()
     {
@@ -49,5 +53,15 @@ public class RulesExternalConfiguration
     public void setPropagateErrors(boolean propagateErrors)
     {
         this.propagateErrors = propagateErrors;
+    }
+
+    public Map<String, String> getAdditionalHeaders()
+    {
+        return additionalHeaders;
+    }
+
+    public void setAdditionalHeaders(Map<String, String> additionalHeaders)
+    {
+        this.additionalHeaders = additionalHeaders == null ? ImmutableMap.of() : additionalHeaders;
     }
 }
