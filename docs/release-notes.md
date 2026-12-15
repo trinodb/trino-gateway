@@ -1,5 +1,34 @@
 # Release notes
 
+## 2027
+
+### Trino Gateway 24 (Planned Date) { id="24" }
+
+Artifacts:
+
+* [JAR file gateway-ha-24-jar-with-dependencies.jar](https://repo1.maven.org/maven2/io/trino/gateway/gateway-ha/24/gateway-ha-24-jar-with-dependencies.jar)
+* Container image `trinodb/trino-gateway:24`
+* Source code as
+  [tar.gz](https://github.com/trinodb/trino-gateway/archive/refs/tags/24.tar.gz)
+  or [zip](https://github.com/trinodb/trino-gateway/archive/refs/tags/24.zip)
+* [Trino Helm chart](https://trinodb.github.io/charts/) `trino/trino-gateway` version `1.24.0`
+
+Changes:
+
+**General**
+
+**Security**
+
+**UI**
+
+**Helm chart**
+
+More details and a list of all merged pull requests are [available in the
+milestone 24
+list](https://github.com/trinodb/trino-gateway/pulls?q=is%3Apr+milestone%3A24+is%3Aclosed)
+and the [GitHub release section for version
+24](https://github.com/trinodb/trino-gateway/releases/tag/24).
+
 ## Older releases
 
 The release notes of older releases are on separate pages for each year.
