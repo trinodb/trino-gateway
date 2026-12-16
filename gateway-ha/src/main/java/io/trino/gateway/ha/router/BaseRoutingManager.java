@@ -25,13 +25,12 @@ import io.trino.gateway.ha.config.ProxyBackendConfiguration;
 import io.trino.gateway.ha.config.RoutingConfiguration;
 import jakarta.annotation.Nullable;
 
-import java.net.URI;
-import java.util.Comparator;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
+
+import static io.trino.gateway.ha.router.BackendConfigurationMatcher.schemeAndAuthority;
 
 /// This class performs health check, stats counts for each backend and provides a backend given
 /// request object. Default implementation comes here.
@@ -124,24 +123,7 @@ public abstract class BaseRoutingManager
     @Override
     public Optional<ProxyBackendConfiguration> findBackendConfiguration(String backendUrl)
     {
-        List<ProxyBackendConfiguration> backends = gatewayBackendManager.getAllBackends();
-        // Several Trino clusters can share a proxyTo, so prefer an active one rather than fail the
-        // routing of a running query
-        Comparator<ProxyBackendConfiguration> activeFirst = Comparator.comparing(backend -> !backend.isActive());
-        // An exact proxyTo wins over a Trino cluster on the same host with a base path. The query
-        // history, the query ID cache, and the OAuth2 pin store only the scheme and authority, so
-        // Trino clusters behind one host with different base paths cannot be told apart.
-        Optional<ProxyBackendConfiguration> exact = backends.stream()
-                .filter(backend -> backendUrl.equals(backend.getProxyTo()))
-                .min(activeFirst);
-        if (exact.isPresent()) {
-            return exact;
-        }
-        // Matched like isBackendActive, since the backend URL carries no path
-        String target = schemeAndAuthority(backendUrl);
-        return backends.stream()
-                .filter(backend -> schemeAndAuthority(backend.getProxyTo()).equals(target))
-                .min(activeFirst);
+        return BackendConfigurationMatcher.findBackendConfiguration(gatewayBackendManager.getAllBackends(), backendUrl);
     }
 
     @Override
@@ -160,20 +142,6 @@ public abstract class BaseRoutingManager
         return matching.stream()
                 .map(ProxyBackendConfiguration::getName)
                 .findFirst();
-    }
-
-    private static String schemeAndAuthority(String url)
-    {
-        try {
-            URI uri = URI.create(url);
-            if (uri.getScheme() != null && uri.getAuthority() != null) {
-                return (uri.getScheme() + "://" + uri.getAuthority()).toLowerCase(Locale.ROOT);
-            }
-        }
-        catch (IllegalArgumentException e) {
-            // Not a parseable URL (e.g. a bare host); fall back to a case-insensitive literal match.
-        }
-        return url.toLowerCase(Locale.ROOT);
     }
 
     /// Looks up the backend for the query ID in the cache, and on a cache miss in the query history
