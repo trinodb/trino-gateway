@@ -72,6 +72,7 @@ public class EntityEditorResource
     }
 
     @POST
+    @Consumes(MediaType.APPLICATION_JSON)
     public Response updateEntity(
             @QueryParam("entityType") String entityTypeStr,
             @QueryParam("useSchema") String database,
