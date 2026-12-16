@@ -17,6 +17,7 @@ import com.google.inject.Inject;
 import io.trino.gateway.ha.config.ProxyBackendConfiguration;
 import io.trino.gateway.ha.router.BackendLifecycleManager;
 import jakarta.annotation.security.RolesAllowed;
+import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
@@ -40,6 +41,7 @@ public class HaGatewayResource
 
     @Path("/add")
     @POST
+    @Consumes(MediaType.APPLICATION_JSON)
     public Response addBackend(ProxyBackendConfiguration backend)
     {
         ProxyBackendConfiguration updatedBackend = backendLifecycleManager.addBackend(backend);
@@ -48,6 +50,7 @@ public class HaGatewayResource
 
     @Path("/update")
     @POST
+    @Consumes(MediaType.APPLICATION_JSON)
     public Response updateBackend(ProxyBackendConfiguration backend)
     {
         ProxyBackendConfiguration updatedBackend = backendLifecycleManager.updateBackend(backend);
@@ -56,6 +59,7 @@ public class HaGatewayResource
 
     @Path("/delete")
     @POST
+    @Consumes(MediaType.APPLICATION_JSON)
     public Response removeBackend(String name)
     {
         backendLifecycleManager.deleteBackend(name);
