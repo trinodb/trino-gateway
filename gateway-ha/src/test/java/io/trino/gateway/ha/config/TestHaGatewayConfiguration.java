@@ -16,9 +16,12 @@ package io.trino.gateway.ha.config;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
 import org.junit.jupiter.api.Test;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import static io.trino.gateway.ha.handler.HttpUtils.V1_STATEMENT_PATH;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -108,6 +111,96 @@ class TestHaGatewayConfiguration
         assertThatThrownBy(() -> configuration.setRequestAnalyzerConfig(requestAnalyzerConfig))
                 .isInstanceOf(HaGatewayConfiguration.HaGatewayConfigurationException.class)
                 .hasMessageContaining("Invalid client certificate user mapping configuration");
+    }
+
+    @Test
+    void testAdditionalHeadersValidation()
+    {
+        assertThatCode(configurationWithAdditionalHeaders(List.of("Authorization"), Map.of("X-Routing-Token", "token"))::validate)
+                .doesNotThrowAnyException();
+        assertThatCode(configurationWithAdditionalHeaders(null, Map.of("X-Routing-Token", "token"))::validate)
+                .doesNotThrowAnyException();
+
+        assertThatCode(configurationWithAdditionalHeaders(List.of("Authorization"), Map.of("authorization", "Bearer token"))::validate)
+                .doesNotThrowAnyException();
+        assertThatCode(configurationWithAdditionalHeaders(List.of(), Map.of("X-Routing-Token", "first\tsecond"))::validate)
+                .doesNotThrowAnyException();
+
+        assertThatThrownBy(configurationWithAdditionalHeaders(List.of(), ImmutableMap.of("X-Routing-Token", "secret-token", "x-routing-token", "secret-token"))::validate)
+                .isInstanceOf(HaGatewayConfiguration.HaGatewayConfigurationException.class)
+                .hasMessage("Header x-routing-token appears more than once in rulesExternalConfiguration.additionalHeaders");
+
+        assertThatThrownBy(configurationWithAdditionalHeaders(List.of(), Map.of("content-type", "text/plain"))::validate)
+                .isInstanceOf(HaGatewayConfiguration.HaGatewayConfigurationException.class)
+                .hasMessage("Header content-type cannot be in rulesExternalConfiguration.additionalHeaders");
+
+        assertThatThrownBy(configurationWithAdditionalHeaders(List.of(), Map.of("Content-Length", "0"))::validate)
+                .isInstanceOf(HaGatewayConfiguration.HaGatewayConfigurationException.class)
+                .hasMessage("Header Content-Length cannot be in rulesExternalConfiguration.additionalHeaders");
+
+        assertThatThrownBy(configurationWithAdditionalHeaders(List.of(), Map.of("host", "router.example.com"))::validate)
+                .isInstanceOf(HaGatewayConfiguration.HaGatewayConfigurationException.class)
+                .hasMessage("Header host cannot be in rulesExternalConfiguration.additionalHeaders");
+
+        Map<String, String> nullValue = new HashMap<>();
+        nullValue.put("X-Routing-Token", null);
+        assertThatThrownBy(configurationWithAdditionalHeaders(List.of(), nullValue)::validate)
+                .isInstanceOf(HaGatewayConfiguration.HaGatewayConfigurationException.class)
+                .hasMessage("Value of header X-Routing-Token in rulesExternalConfiguration.additionalHeaders is null");
+
+        assertThatThrownBy(configurationWithAdditionalHeaders(List.of(), Map.of("X-Routing-Token", "secret-token\n"))::validate)
+                .isInstanceOf(HaGatewayConfiguration.HaGatewayConfigurationException.class)
+                .hasMessage("Value of header X-Routing-Token in rulesExternalConfiguration.additionalHeaders contains a control character");
+
+        assertThatThrownBy(configurationWithAdditionalHeaders(List.of(), Map.of("X-Routing-Token", "secret\u0001token"))::validate)
+                .isInstanceOf(HaGatewayConfiguration.HaGatewayConfigurationException.class)
+                .hasMessage("Value of header X-Routing-Token in rulesExternalConfiguration.additionalHeaders contains a control character");
+
+        assertThatThrownBy(configurationWithAdditionalHeaders(List.of(), Map.of("X(Y)", "secret-token"))::validate)
+                .isInstanceOf(HaGatewayConfiguration.HaGatewayConfigurationException.class)
+                .hasMessage("Header name 'X(Y)' in rulesExternalConfiguration.additionalHeaders is invalid");
+
+        assertThatThrownBy(configurationWithAdditionalHeaders(List.of(), Map.of(" ", "secret-token"))::validate)
+                .isInstanceOf(HaGatewayConfiguration.HaGatewayConfigurationException.class)
+                .hasMessage("Header name ' ' in rulesExternalConfiguration.additionalHeaders is invalid");
+
+        assertThatThrownBy(configurationWithAdditionalHeaders(List.of(), Map.of("X-Routing Token", "secret-token"))::validate)
+                .isInstanceOf(HaGatewayConfiguration.HaGatewayConfigurationException.class)
+                .hasMessage("Header name 'X-Routing Token' in rulesExternalConfiguration.additionalHeaders is invalid");
+    }
+
+    @Test
+    void testAdditionalHeadersDeserialization()
+            throws Exception
+    {
+        String yaml =
+                """
+                routingRules:
+                  rulesEngineEnabled: true
+                  rulesType: EXTERNAL
+                  rulesExternalConfiguration:
+                    urlPath: https://router.example.com/gateway-rules
+                    excludeHeaders:
+                      - Authorization
+                    additionalHeaders:
+                      X-Routing-Token: token
+                """;
+        HaGatewayConfiguration configuration = new ObjectMapper(new YAMLFactory()).readValue(yaml, HaGatewayConfiguration.class);
+        assertThat(configuration.getRoutingRules().getRulesExternalConfiguration().getAdditionalHeaders())
+                .containsExactly(Map.entry("X-Routing-Token", "token"));
+        assertThatCode(configuration::validate).doesNotThrowAnyException();
+    }
+
+    private static HaGatewayConfiguration configurationWithAdditionalHeaders(List<String> excludeHeaders, Map<String, String> additionalHeaders)
+    {
+        RulesExternalConfiguration rulesExternalConfiguration = new RulesExternalConfiguration();
+        rulesExternalConfiguration.setExcludeHeaders(excludeHeaders);
+        rulesExternalConfiguration.setAdditionalHeaders(additionalHeaders);
+        RoutingRulesConfiguration routingRulesConfiguration = new RoutingRulesConfiguration();
+        routingRulesConfiguration.setRulesExternalConfiguration(rulesExternalConfiguration);
+        HaGatewayConfiguration configuration = new HaGatewayConfiguration();
+        configuration.setRoutingRules(routingRulesConfiguration);
+        return configuration;
     }
 
     @Test
