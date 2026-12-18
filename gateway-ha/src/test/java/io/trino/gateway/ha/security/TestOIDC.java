@@ -13,9 +13,6 @@
  */
 package io.trino.gateway.ha.security;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableMap;
 import io.trino.gateway.ha.HaGatewayLauncher;
 import io.trino.gateway.ha.HaGatewayTestUtils;
@@ -38,6 +35,9 @@ import org.testcontainers.containers.wait.strategy.WaitAllStrategy;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.TrustManager;
@@ -304,11 +304,11 @@ final class TestOIDC
     }
 
     private static String extractRedirectURL(String body)
-            throws JsonProcessingException
+            throws JacksonException
     {
         ObjectMapper objectMapper = new ObjectMapper();
         JsonNode jsonNode = objectMapper.readTree(body);
-        return jsonNode.get("data").asText();
+        return jsonNode.get("data").asString();
     }
 
     private static OkHttpClient createOkHttpClient(Optional<CookieJar> cookieJar)

@@ -13,9 +13,6 @@
  */
 package io.trino.gateway.ha.router;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableMap;
 import io.airlift.log.Logger;
 import io.trino.gateway.ha.domain.RoutingRule;
@@ -24,8 +21,10 @@ import io.trino.gateway.ha.persistence.dao.RoutingRuleRecord;
 import io.trino.gateway.ha.persistence.dao.RoutingRulesDao;
 import org.jdbi.v3.core.Jdbi;
 import org.jdbi.v3.core.statement.StatementException;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 
-import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -127,14 +126,9 @@ public class DatabaseRoutingRulesStore
         }
     }
 
-    private String toActionsJson(List<String> actions)
+    private static String toActionsJson(List<String> actions)
     {
-        try {
-            return OBJECT_MAPPER.writeValueAsString(actions);
-        }
-        catch (JsonProcessingException e) {
-            throw new UncheckedIOException("Failed to serialize actions to JSON", e);
-        }
+        return OBJECT_MAPPER.writeValueAsString(actions);
     }
 
     private static Optional<List<String>> readActions(String actionsJson)
@@ -146,7 +140,7 @@ public class DatabaseRoutingRulesStore
             }
             return Optional.of(actions);
         }
-        catch (JsonProcessingException e) {
+        catch (JacksonException e) {
             return Optional.empty();
         }
     }

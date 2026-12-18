@@ -369,9 +369,9 @@ final class TestProxyRequestHandler
         Request getRequest = new Request.Builder().url(url).get().build();
         try (Response response = httpClient.newCall(getRequest).execute()) {
             assertThat(response.code()).isEqualTo(200);
-            // The gateway re-frames the body and sends it chunked, so the backend's Content-Length must not be forwarded
-            assertThat(response.header(TRANSFER_ENCODING)).isEqualTo("chunked");
-            assertThat(response.header(CONTENT_LENGTH)).isNull();
+            // The gateway re-frames the body, so the framing is the one of the gateway server and not the one of the backend
+            assertThat(response.header(TRANSFER_ENCODING)).isNull();
+            assertThat(response.header(CONTENT_LENGTH)).isEqualTo(String.valueOf(BINARY_BODY.length));
             // Hop-by-hop headers of the backend connection, including those named in Connection, must not be forwarded
             assertThat(response.header(KEEP_ALIVE)).isNull();
             assertThat(response.header(HOP_BY_HOP_OPTION)).isNull();

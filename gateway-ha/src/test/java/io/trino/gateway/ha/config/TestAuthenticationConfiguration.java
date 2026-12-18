@@ -13,16 +13,13 @@
  */
 package io.trino.gateway.ha.config;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
 import org.junit.jupiter.api.Test;
 
+import static io.trino.gateway.ha.util.ConfigurationUtils.YAML_MAPPER;
 import static org.assertj.core.api.Assertions.assertThat;
 
 final class TestAuthenticationConfiguration
 {
-    private static final ObjectMapper YAML_MAPPER = new ObjectMapper(new YAMLFactory());
-
     @Test
     void testScalarDefaultTypeDeserializes()
             throws Exception

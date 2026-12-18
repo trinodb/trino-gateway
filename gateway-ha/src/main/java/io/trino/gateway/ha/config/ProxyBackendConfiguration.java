@@ -15,6 +15,7 @@ package io.trino.gateway.ha.config;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
+import com.fasterxml.jackson.annotation.Nulls;
 import com.google.common.collect.ImmutableList;
 
 import java.util.List;
@@ -77,7 +78,8 @@ public class ProxyBackendConfiguration
         return this.active;
     }
 
-    @JsonSetter
+    // Read null as false with every mapper, since Jackson 3 rejects null for a primitive by default
+    @JsonSetter(nulls = Nulls.AS_EMPTY)
     public void setActive(boolean active)
     {
         this.active = active;
