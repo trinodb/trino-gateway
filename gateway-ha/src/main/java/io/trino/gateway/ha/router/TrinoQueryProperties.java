@@ -120,6 +120,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 
 import static com.google.common.base.Preconditions.checkArgument;
@@ -149,6 +151,9 @@ public class TrinoQueryProperties
     // Deeply nested statements make the SQL parser retain large amounts of memory,
     // far below the limit at which it fails with a stack overflow
     static final int MAX_NESTING_DEPTH = 1000;
+    private static final long NESTING_DEPTH_WARNING_INTERVAL_MILLIS = TimeUnit.MINUTES.toMillis(1);
+    private static final AtomicLong LAST_NESTING_DEPTH_WARNING_MILLIS = new AtomicLong();
+
     // The tokens before FUNCTION that start a SQL routine, rather than a column named function
     private static final Set<Integer> ROUTINE_PREFIXES = ImmutableSet.of(SqlBaseLexer.CREATE, SqlBaseLexer.REPLACE, SqlBaseLexer.WITH);
 
@@ -242,11 +247,19 @@ public class TrinoQueryProperties
     private boolean exceedsMaxNestingDepth(String sql)
     {
         if (nestingDepthExceeds(sql, MAX_NESTING_DEPTH)) {
-            log.warn("Query nesting depth greater than %s detected, skipping query analysis", MAX_NESTING_DEPTH);
+            if (shouldLogNestingDepthWarning(LAST_NESTING_DEPTH_WARNING_MILLIS, System.currentTimeMillis())) {
+                log.warn("Query nesting depth greater than %s detected, skipping query analysis. Further warnings are suppressed for one minute.", MAX_NESTING_DEPTH);
+            }
             errorMessage = Optional.of("Query nesting depth is greater than " + MAX_NESTING_DEPTH);
             return true;
         }
         return false;
+    }
+
+    static boolean shouldLogNestingDepthWarning(AtomicLong lastWarningMillis, long now)
+    {
+        long last = lastWarningMillis.get();
+        return now - last >= NESTING_DEPTH_WARNING_INTERVAL_MILLIS && lastWarningMillis.compareAndSet(last, now);
     }
 
     /// Counts the nesting of parentheses, brackets, `CASE`, and the blocks of SQL routines with the
