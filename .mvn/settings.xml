@@ -13,4 +13,22 @@
             </configuration>
         </server>
     </servers>
+    <mirrors>
+        <!--
+            Block repositories declared by dependency POMs.
+            A repository can publish an artifact and a checksum that matches it,
+            so strict checksums only help when the set of repositories is closed.
+            An artifact missing from the allowed repositories fails with
+            "Blocked mirror for repositories: [...]".
+            The groupId filter wildcard (`noInputOutcome=false` and `*` rules)
+            needs Maven 3.10. mvnd 1.0.x embeds Maven 3.9 and treats `*` as a
+            literal groupId, so this mirror is what works for both.
+        -->
+        <mirror>
+            <id>block-undeclared-repositories</id>
+            <mirrorOf>*,!central,!sonatype-nexus-snapshots</mirrorOf>
+            <url>https://0.0.0.0/</url>
+            <blocked>true</blocked>
+        </mirror>
+    </mirrors>
 </settings>
