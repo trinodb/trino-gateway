@@ -14,6 +14,8 @@
 package io.trino.gateway.ha.persistence;
 
 import io.trino.gateway.ha.config.DataStoreConfiguration;
+import org.flywaydb.core.Flyway;
+import org.flywaydb.core.api.MigrationVersion;
 import org.jdbi.v3.core.Handle;
 import org.jdbi.v3.core.Jdbi;
 import org.junit.jupiter.api.BeforeAll;
@@ -29,6 +31,7 @@ import java.util.List;
 import java.util.Objects;
 
 import static java.util.Locale.ENGLISH;
+import static java.util.Locale.ROOT;
 import static java.util.Objects.requireNonNull;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.TestInstance.Lifecycle.PER_CLASS;
@@ -83,6 +86,35 @@ public abstract class BaseTestDatabaseMigrations
         jdbiHandle.execute(t2Drop);
         jdbiHandle.close();
 
+        dropAllTables();
+    }
+
+    @Test
+    public void testUpgradeFromV8WithQueryHistory()
+    {
+        DataStoreConfiguration config = dataStoreConfiguration();
+        String location = JdbcUrlDialect.forJdbcUrl(config.getJdbcUrl()).name().toLowerCase(ROOT);
+        Flyway.configure()
+                .dataSource(config.getJdbcUrl(), config.getUser(), config.getPassword())
+                .locations(location)
+                .baselineOnMigrate(true)
+                .baselineVersion("0")
+                .target(MigrationVersion.fromVersion("8"))
+                .load()
+                .migrate();
+        jdbi.useHandle(handle -> handle.execute(
+                "INSERT INTO query_history (query_id, query_text, backend_url, created) VALUES (?, ?, ?, ?)",
+                "before-v9",
+                "SELECT 1",
+                "http://old:8080",
+                1L));
+
+        FlywayMigration.migrate(config);
+        int count = jdbi.withHandle(handle -> handle.createQuery(
+                        "SELECT COUNT(*) FROM query_history WHERE query_id = 'before-v9' AND backend_name IS NULL")
+                .mapTo(int.class)
+                .one());
+        assertThat(count).isEqualTo(1);
         dropAllTables();
     }
 

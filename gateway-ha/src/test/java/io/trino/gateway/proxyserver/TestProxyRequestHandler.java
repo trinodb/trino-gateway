@@ -33,6 +33,7 @@ import okhttp3.mockwebserver.MockResponse;
 import okhttp3.mockwebserver.MockWebServer;
 import okhttp3.mockwebserver.RecordedRequest;
 import okio.Buffer;
+import org.jdbi.v3.core.Jdbi;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -111,6 +112,7 @@ final class TestProxyRequestHandler
     private static final String BASE_PATH_ROUTING_GROUP = "base-path";
     private static final String BASE_PATH_SPOOLED_SEGMENT_ENDPOINT = "/v1/spooled/download/segment-base-path";
     private static final String SPOOLED_QUERY_ID = "20260828_100000_00001_abcde";
+    private static final String BASE_PATH_QUERY_ID = "20260828_100000_00002_abcde";
     private static final String SPOOLED_NEXT_URI_PATH = V1_STATEMENT_PATH + "/executing/" + SPOOLED_QUERY_ID + "/x/1";
     private static final String SPOOLED_NEXT_URI_BODY =
             """
@@ -155,6 +157,12 @@ final class TestProxyRequestHandler
                     return new MockResponse().setResponseCode(200)
                             .setHeader(CONTENT_TYPE, JSON_UTF_8)
                             .setBody(OK);
+                }
+
+                if (request.getMethod().equals("POST") && request.getPath().equals(BASE_PATH + V1_STATEMENT_PATH)) {
+                    return new MockResponse().setResponseCode(200)
+                            .setHeader(CONTENT_TYPE, JSON_UTF_8)
+                            .setBody(SPOOLED_NEXT_URI_BODY.replace(SPOOLED_QUERY_ID, BASE_PATH_QUERY_ID));
                 }
 
                 if (request.getMethod().equals("GET") && request.getPath().equals(customBinaryEndpoint)) {
@@ -469,6 +477,34 @@ final class TestProxyRequestHandler
     }
 
     @Test
+    void testBasePathStatementRecordsHistoryAndRewritesResponse()
+            throws Exception
+    {
+        Request request = new Request.Builder()
+                .url("http://localhost:" + routerPort + V1_STATEMENT_PATH)
+                .header(ROUTING_GROUP_HEADER, BASE_PATH_ROUTING_GROUP)
+                .post(RequestBody.create("SELECT 1", MEDIA_TYPE))
+                .build();
+        try (Response response = httpClient.newCall(request).execute()) {
+            assertThat(response.code()).isEqualTo(200);
+            assertThat(response.headers("Set-Cookie"))
+                    .anySatisfy(cookie -> assertThat(cookie).contains("trinoClusterHost=localhost"));
+            assertThat(response.body()).isNotNull();
+            assertThat(response.body().string())
+                    .contains("?queryId=" + BASE_PATH_QUERY_ID + "&spooledBackend=custom-base-path");
+        }
+        Jdbi jdbi = Jdbi.create(POSTGRESQL.getJdbcUrl(), POSTGRESQL.getUsername(), POSTGRESQL.getPassword());
+        var historyRow = jdbi.withHandle(handle -> handle.createQuery(
+                        "SELECT backend_url, backend_name FROM query_history WHERE query_id = :queryId")
+                .bind("queryId", BASE_PATH_QUERY_ID)
+                .mapToMap()
+                .one());
+        assertThat(historyRow)
+                .containsEntry("backend_url", "http://localhost:" + customBackendPort)
+                .containsEntry("backend_name", "custom-base-path");
+    }
+
+    @Test
     void testGetQueryDetailsFromRequest()
     {
         // A sample query longer than 200 characters to test against truncation.
@@ -579,7 +615,7 @@ final class TestProxyRequestHandler
 
     private static RoutingDestination destination()
     {
-        return new RoutingDestination("adhoc", "http://trino-a:8080", URI.create("http://trino-a:8080/v1/statement"), "http://trino-a:8080");
+        return new RoutingDestination("adhoc", "http://trino-a:8080", URI.create("http://trino-a:8080/v1/statement"), "http://trino-a:8080", "trino-a");
     }
 
     private static io.airlift.http.client.Request proxyRequest(RoutingDestination destination)

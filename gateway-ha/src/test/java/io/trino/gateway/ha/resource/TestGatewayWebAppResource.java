@@ -47,9 +47,11 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import java.io.File;
 import java.io.IOException;
 import java.util.List;
+import java.util.Map;
 
 import static io.trino.gateway.ha.util.TestcontainersUtils.createPostgreSqlContainer;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -166,10 +168,101 @@ final class TestGatewayWebAppResource
         assertThat(distribution.getTotalQueryCount()).isEqualTo(5);
     }
 
+    @Test
+    void testGetDistributionUsesStoredNamesAndMatchesLegacyUrls()
+    {
+        ProxyBackendConfiguration trailingSlash = backend("slash", "http://slash:8080/");
+        ProxyBackendConfiguration basePath = backend("path", "http://PATH:8080/trino");
+        ProxyBackendConfiguration changed = backend("changed", "http://new:8080");
+        GatewayBackendManager backendManager = mock(GatewayBackendManager.class);
+        when(backendManager.getAllBackends()).thenReturn(List.of(trailingSlash, basePath, changed));
+        BackendStateManager backendStateManager = mock(BackendStateManager.class);
+        when(backendStateManager.getBackendState(any())).thenReturn(ClusterStats.builder("backend").trinoStatus(TrinoStatus.HEALTHY).build());
+        QueryHistoryManager queryHistoryManager = mock(QueryHistoryManager.class);
+        when(queryHistoryManager.findDistribution(anyLong())).thenReturn(List.of(
+                lineChart("http://slash:8080", null, 2),
+                lineChart("http://path:8080", null, 3),
+                lineChart("http://old:8080", "changed", 5),
+                lineChart("http://new:8080", "changed", 7),
+                lineChart("http://removed:8080", "removed", 11),
+                lineChart("http://unknown:8080", null, 13)));
+        GatewayWebAppResource resource = new GatewayWebAppResource(
+                backendManager,
+                queryHistoryManager,
+                backendStateManager,
+                mock(RoutingRulesManager.class),
+                new HaGatewayConfiguration());
+
+        jakarta.ws.rs.core.Response response = resource.getDistribution(new QueryDistributionRequest(1));
+        DistributionResponse distribution = (DistributionResponse) ((Result<?>) response.getEntity()).getData();
+        assertThat(distribution.getLineChart()).containsOnlyKeys("slash", "path", "changed", "removed", "http://unknown:8080");
+        assertThat(distribution.getLineChart().get("changed"))
+                .singleElement()
+                .satisfies(point -> {
+                    assertThat(point.getQueryCount()).isEqualTo(12);
+                    assertThat(point.getBackendUrl()).isEqualTo("http://new:8080");
+                });
+        assertThat(distribution.getDistributionChart().stream().collect(java.util.stream.Collectors.toMap(
+                DistributionResponse.DistributionChart::getName,
+                DistributionResponse.DistributionChart::getQueryCount)))
+                .containsExactlyInAnyOrderEntriesOf(Map.of(
+                        "slash", 2L,
+                        "path", 3L,
+                        "changed", 12L,
+                        "removed", 11L,
+                        "http://unknown:8080", 13L));
+        assertThat(distribution.getTotalQueryCount()).isEqualTo(41);
+    }
+
+    @Test
+    void testLegacyMatchingKeepsExactAndActivePrecedence()
+    {
+        ProxyBackendConfiguration exact = backend("exact", "http://shared:8080");
+        exact.setActive(false);
+        ProxyBackendConfiguration activePath = backend("active-path", "http://shared:8080/trino");
+        ProxyBackendConfiguration inactivePath = backend("inactive-path", "http://other:8080/old");
+        inactivePath.setActive(false);
+        ProxyBackendConfiguration activeOtherPath = backend("active-other-path", "http://other:8080/new");
+        ProxyBackendConfiguration malformed = backend("malformed", "BARE HOST");
+        GatewayBackendManager backendManager = mock(GatewayBackendManager.class);
+        when(backendManager.getAllBackends()).thenReturn(List.of(exact, activePath, inactivePath, activeOtherPath, malformed));
+        BackendStateManager backendStateManager = mock(BackendStateManager.class);
+        when(backendStateManager.getBackendState(any())).thenReturn(ClusterStats.builder("backend").trinoStatus(TrinoStatus.HEALTHY).build());
+        QueryHistoryManager queryHistoryManager = mock(QueryHistoryManager.class);
+        when(queryHistoryManager.findDistribution(anyLong())).thenReturn(List.of(
+                lineChart("http://shared:8080", 1),
+                lineChart("http://other:8080", 2),
+                lineChart("bare host", 3)));
+        GatewayWebAppResource resource = new GatewayWebAppResource(
+                backendManager,
+                queryHistoryManager,
+                backendStateManager,
+                mock(RoutingRulesManager.class),
+                new HaGatewayConfiguration());
+
+        DistributionResponse distribution = (DistributionResponse) ((Result<?>) resource.getDistribution(new QueryDistributionRequest(1)).getEntity()).getData();
+        assertThat(distribution.getLineChart()).containsOnlyKeys("exact", "active-other-path", "malformed");
+        assertThat(distribution.getTotalQueryCount()).isEqualTo(6);
+    }
+
+    private static ProxyBackendConfiguration backend(String name, String proxyTo)
+    {
+        ProxyBackendConfiguration backend = new ProxyBackendConfiguration();
+        backend.setName(name);
+        backend.setProxyTo(proxyTo);
+        return backend;
+    }
+
     private static DistributionResponse.LineChart lineChart(String backendUrl, long queryCount)
+    {
+        return lineChart(backendUrl, null, queryCount);
+    }
+
+    private static DistributionResponse.LineChart lineChart(String backendUrl, String name, long queryCount)
     {
         DistributionResponse.LineChart lineChart = new DistributionResponse.LineChart();
         lineChart.setBackendUrl(backendUrl);
+        lineChart.setName(name);
         lineChart.setQueryCount(queryCount);
         lineChart.setEpochMillis(0L);
         return lineChart;
