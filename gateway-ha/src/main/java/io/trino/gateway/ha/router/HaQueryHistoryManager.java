@@ -210,6 +210,10 @@ public class HaQueryHistoryManager
     @Override
     public String getBackendForQueryId(String queryId)
     {
+        if (writeBuffer != null && writeBuffer.size() > 0) {
+            return null;
+        }
+
         return dao.findBackendUrlByQueryId(queryId);
     }
 
