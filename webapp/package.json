@@ -25,7 +25,7 @@
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-router-dom": "7.18.7",
-    "sass": "1.108.2",
+    "sass": "1.109.0",
     "zustand": "5.1.0"
   },
   "devDependencies": {
