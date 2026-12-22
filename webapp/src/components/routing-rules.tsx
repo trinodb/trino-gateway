@@ -9,7 +9,7 @@ import {
     updateRoutingRulesApi
 } from "../api/webapp/routing-rules.ts";
 import { RoutingRulesData, RoutingRuleStatus } from "../types/routing-rules";
-import { Banner, Button, Card, Form, Modal, Popconfirm, Space, Tag, Toast, Spin } from "@douyinfe/semi-ui";
+import { Banner, Button, Card, Form, Modal, Popconfirm, Space, Switch, Tag, Toast, Spin } from "@douyinfe/semi-ui";
 import { FormApi } from "@douyinfe/semi-ui/lib/es/form";
 import { Role, useAccessStore } from "../store";
 import Locale from "../locales";
@@ -19,12 +19,13 @@ const parseActions = (text: string): string[] =>
                 .map(action => action.trim())
                 .filter(action => action.length > 0);
 
-const toRoutingRule = (name: string, values: Record<string, any>): RoutingRulesData => ({
+const toRoutingRule = (name: string, values: Record<string, any>, enabled: boolean): RoutingRulesData => ({
     name: name.trim(),
     description: values.description ?? "",
     priority: Number(values.priority),
     condition: values.condition.trim(),
     actions: parseActions(values.actions),
+    enabled,
 });
 
 const required = {required: true, message: 'required error'} as const;
@@ -98,6 +99,7 @@ export function RoutingRules() {
     const [isAddVisible, setIsAddVisible] = useState(false);
     const [addFormApi, setAddFormApi] = useState<FormApi<any> | null>(null);
     const [loadError, setLoadError] = useState<string | null>(null);
+    const [togglingName, setTogglingName] = useState<string | null>(null);
     const access = useAccessStore();
     const canModify = access.hasRole(Role.ADMIN) && !isExternalRouting;
 
@@ -162,7 +164,7 @@ export function RoutingRules() {
                 return;
             }
             try {
-                const updatedRule = toRoutingRule(rules[index].name, values);
+                const updatedRule = toRoutingRule(rules[index].name, values, rules[index].enabled);
                 const previousPriority = rules[index].priority;
 
                 const change = await updateRoutingRulesApi(updatedRule);
@@ -192,6 +194,28 @@ export function RoutingRules() {
         }
     };
 
+    // Sends the stored values, so unsaved edits in an open card are neither saved nor lost
+    const handleToggle = async (index: number, enabled: boolean) => {
+        const rule = rules[index];
+        setTogglingName(rule.name);
+        try {
+            const change = await updateRoutingRulesApi({
+                name: rule.name,
+                description: rule.description,
+                priority: rule.priority,
+                condition: rule.condition,
+                actions: rule.actions,
+                enabled,
+            });
+            setRules(prev => prev.map(r => r.name === rule.name ? {...r, enabled} : r));
+            notifySaved(change, enabled ? Locale.RoutingRules.EnableSuccess : Locale.RoutingRules.DisableSuccess);
+        } catch {
+            // api.post has already shown the error
+        } finally {
+            setTogglingName(null);
+        }
+    };
+
     const handleCreate = async () => {
         if (!addFormApi) {
             return;
@@ -202,7 +226,7 @@ export function RoutingRules() {
         } catch {
             return;
         }
-        const newRule = toRoutingRule(values.name, values);
+        const newRule = toRoutingRule(values.name, values, values.enabled);
         try {
             const change = await createRoutingRuleApi(newRule);
             setIsAddVisible(false);
@@ -243,6 +267,7 @@ export function RoutingRules() {
                     getFormApi={setAddFormApi}
             >
                 <RoutingRuleFields nameDisabled={false} disabled={false} width={560}/>
+                <Form.Switch field="enabled" label={Locale.RoutingRules.Enabled} initValue={true}/>
             </Form>
         </Modal>
     );
@@ -303,6 +328,7 @@ export function RoutingRules() {
                                     title={
                                         <Space>
                                             {`Routing rule #${index + 1}`}
+                                            {!rule.enabled && <Tag color="grey">{Locale.RoutingRules.Disabled}</Tag>}
                                             {!rule.active && <Tag color="red">{Locale.RoutingRules.NotApplied}</Tag>}
                                             {rule.active && rule.error && <Tag color="orange">{Locale.RoutingRules.Errors}</Tag>}
                                         </Space>
@@ -312,6 +338,14 @@ export function RoutingRules() {
                                     headerExtraContent={
                                         (access.hasRole(Role.ADMIN) && (
                                             <Space>
+                                                {canModify && (
+                                                    <Switch
+                                                            checked={rule.enabled}
+                                                            loading={togglingName === rule.name}
+                                                            onChange={checked => handleToggle(index, checked)}
+                                                            aria-label={Locale.RoutingRules.Enabled}
+                                                    />
+                                                )}
                                                 <Button onClick={() => handleEdit(index)}>Edit</Button>
                                                 {canModify && (
                                                     <Popconfirm

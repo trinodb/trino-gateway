@@ -4,6 +4,7 @@ export interface RoutingRulesData {
     priority: number;
     actions: string[];
     condition: string;
+    enabled: boolean;
 }
 
 export interface RoutingRuleStatus extends RoutingRulesData {

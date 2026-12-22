@@ -30,18 +30,18 @@ public interface RoutingRulesDao
 
     @SqlUpdate(
             """
-            INSERT INTO routing_rules (name, description, priority, actions, rule_condition)
-            VALUES (:name, :description, :priority, :actions, :condition)
+            INSERT INTO routing_rules (name, description, priority, actions, rule_condition, enabled)
+            VALUES (:name, :description, :priority, :actions, :condition, :enabled)
             """)
-    void create(String name, String description, int priority, String actions, String condition);
+    void create(String name, String description, int priority, String actions, String condition, boolean enabled);
 
     @SqlUpdate(
             """
             UPDATE routing_rules
-            SET description = :description, priority = :priority, actions = :actions, rule_condition = :condition
+            SET description = :description, priority = :priority, actions = :actions, rule_condition = :condition, enabled = :enabled
             WHERE name = :name
             """)
-    int update(String name, String description, int priority, String actions, String condition);
+    int update(String name, String description, int priority, String actions, String condition, boolean enabled);
 
     @SqlUpdate("DELETE FROM routing_rules WHERE name = :name")
     int delete(String name);
