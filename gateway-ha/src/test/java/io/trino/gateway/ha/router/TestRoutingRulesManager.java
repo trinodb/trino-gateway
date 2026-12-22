@@ -19,9 +19,9 @@ import io.trino.gateway.ha.domain.RoutingRule;
 import io.trino.gateway.ha.domain.response.RoutingRuleStatus;
 import io.trino.gateway.ha.util.QueryRequestMock;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
@@ -37,6 +37,7 @@ import static java.nio.file.StandardCopyOption.REPLACE_EXISTING;
 import static java.util.concurrent.CompletableFuture.completedFuture;
 import static java.util.concurrent.CompletableFuture.failedFuture;
 import static java.util.concurrent.TimeUnit.HOURS;
+import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
@@ -436,41 +437,27 @@ final class TestRoutingRulesManager
     }
 
     @Test
-    void testConcurrentUpdateRoutingRule()
-            throws IOException
+    void testConcurrentUpdateRoutingRule(@TempDir Path tempDir)
+            throws Exception
     {
-        String rulesConfigPath = "src/test/resources/rules/routing_rules_concurrent.yml";
-        RoutingRulesStore store = new FileRoutingRulesStore(rulesConfigPath);
+        Path rulesFile = tempDir.resolve("routing_rules_concurrent.yml");
+        Files.copy(Path.of("src/test/resources/rules/routing_rules_concurrent.yml"), rulesFile);
+        RoutingRulesStore store = new FileRoutingRulesStore(rulesFile.toString());
         RoutingRulesManager routingRulesManager = new RoutingRulesManager(store, NO_OP_ENGINE);
 
         RoutingRule routingRule1 = new RoutingRule("airflow", "if query from airflow, route to etl group", 0, List.of("result.put(\"routingGroup\", \"etl\")"), "request.getHeader(\"X-Trino-Source\") == \"airflow\"");
         RoutingRule routingRule2 = new RoutingRule("airflow", "if query from airflow, route to adhoc group", 0, List.of("result.put(\"routingGroup\", \"adhoc\")"), "request.getHeader(\"X-Trino-Source\") == \"datagrip\"");
 
         ExecutorService executorService = Executors.newFixedThreadPool(2);
-
-        executorService.submit(() -> {
-            try {
-                routingRulesManager.updateRoutingRule(routingRule1);
-            }
-            catch (UncheckedIOException e) {
-                throw new RuntimeException(e);
-            }
-        });
-
-        executorService.submit(() -> {
-            try {
-                routingRulesManager.updateRoutingRule(routingRule2);
-            }
-            catch (UncheckedIOException e) {
-                throw new RuntimeException(e);
-            }
-        });
-
+        Future<?> update1 = executorService.submit(() -> routingRulesManager.updateRoutingRule(routingRule1));
+        Future<?> update2 = executorService.submit(() -> routingRulesManager.updateRoutingRule(routingRule2));
+        update1.get(10, SECONDS);
+        update2.get(10, SECONDS);
         executorService.shutdown();
-        List<RoutingRule> updatedRoutingRules = routingRulesManager.getRoutingRules();
-        assertThat(updatedRoutingRules).hasSize(1);
-        assertThat(updatedRoutingRules.getFirst().condition()).isEqualTo("request.getHeader(\"X-Trino-Source\") == \"datagrip\"");
-        assertThat(updatedRoutingRules.getFirst().actions().getFirst()).isEqualTo("result.put(\"routingGroup\", \"adhoc\")");
-        assertThat(updatedRoutingRules.getFirst().description()).isEqualTo("if query from airflow, route to adhoc group");
+
+        // The order of the two updates is not deterministic, either rule can win, but never a mix of both
+        assertThat(routingRulesManager.getRoutingRules())
+                .singleElement()
+                .isIn(routingRule1, routingRule2);
     }
 }
