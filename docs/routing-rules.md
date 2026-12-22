@@ -116,7 +116,8 @@ routingRules:
 ```
 
 In both modes, the **Routing rules** page marks rules that are not valid as
-**Not applied** and shows the reason.
+**Not applied** and shows the reason. Disabled rules are not checked when the
+rules are loaded, see [Disable a routing rule](#disable-a-routing-rule).
 
 ### Configuring API requests with HTTP client config
 
@@ -268,6 +269,40 @@ condition: 'request.getHeader("X-Trino-Client-Tags") contains "label=foo"'
 
 If no rules match, then the request is routed to the configured default routing group.
 
+### Disable a routing rule
+
+Each rule has an optional `enabled` property, which defaults to `true`. Set it
+to `false` to stop a rule from applying without deleting it, for example to
+pause a rule during an incident, or to stage a new rule before turning it on:
+
+```yaml
+---
+name: "reject etl-bot"
+description: "stop query submissions from etl-bot while its owner fixes it"
+enabled: false
+condition: 'trinoRequestUser.userExistsAndEquals("etl-bot")'
+actions:
+  - 'result.put("rejectReason", "Queries from etl-bot are paused, contact the administrators")'
+```
+
+A disabled rule is not evaluated, and it is not checked when the rules are
+loaded, the same way an inactive backend is not health checked. A disabled rule
+that is not valid therefore does not count toward `failOnInvalidRule` or
+`SkippedRulesCount`, and cannot make a load fail. The **Routing rules** page
+still checks every rule, so a disabled rule that is not valid is marked
+**Not applied** with the reason before it is enabled. Disabled rules are marked
+**Disabled**.
+
+Users with the `ADMIN` role can enable or disable a rule with the switch on
+its card on the **Routing rules** page, or by sending the rule with `enabled`
+set to `true` or `false` to `POST /webapp/updateRoutingRules`. A rule sent to
+the API without `enabled` is enabled. When a rule in a rules file is saved
+through the API, `enabled` is written only for disabled rules.
+
+Trino Gateway versions without this property cannot read a rules file that has
+an `enabled` property, and they ignore the `enabled` column of the
+`routing_rules` table, so a disabled rule runs again after a downgrade.
+
 ### Store routing rules in the database
 
 With `rulesType: DATABASE`, rules live in the `routing_rules` table, which
@@ -290,6 +325,7 @@ routingRules:
 | `priority`       | Required integer. See [Rule priority](#rule-priority).          |
 | `actions`        | JSON array of MVEL action strings.                              |
 | `rule_condition` | MVEL condition. Named `rule_condition` because `CONDITION` is a reserved word in MySQL. |
+| `enabled`        | Whether the rule is evaluated. Defaults to `true`. See [Disable a routing rule](#disable-a-routing-rule). |
 
 Rules are evaluated in ascending `priority`. Rules with the same priority are
 evaluated in ascending `name` order, compared case-sensitively and
@@ -371,8 +407,8 @@ endpoint:
 |--------|-------------|
 | `io_trino_gateway_ha_router_name_RulesEngineRoutingGroupSelector_RefreshFailures` | Number of failed rule loads since startup. |
 | `io_trino_gateway_ha_router_name_RulesEngineRoutingGroupSelector_SecondsSinceLastSuccessfulRefresh` | Seconds since the rules were last loaded successfully, or `-1` if they have never loaded. |
-| `io_trino_gateway_ha_router_name_RulesEngineRoutingGroupSelector_LoadedRulesCount` | Number of rules in use. |
-| `io_trino_gateway_ha_router_name_RulesEngineRoutingGroupSelector_SkippedRulesCount` | Number of stored rules skipped on the last load because they are not valid. |
+| `io_trino_gateway_ha_router_name_RulesEngineRoutingGroupSelector_LoadedRulesCount` | Number of rules in use. Disabled rules are not included. |
+| `io_trino_gateway_ha_router_name_RulesEngineRoutingGroupSelector_SkippedRulesCount` | Number of enabled stored rules skipped on the last load because they are not valid. |
 | `io_trino_gateway_ha_router_name_RulesEngineRoutingGroupSelector_RuleEvaluationFailures` | Number of times a rule threw while routing a request, since startup. |
 
 `RefreshFailures` and `RuleEvaluationFailures` only increase, but they are

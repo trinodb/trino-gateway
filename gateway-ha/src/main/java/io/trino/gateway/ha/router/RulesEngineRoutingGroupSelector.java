@@ -52,7 +52,7 @@ import static java.util.concurrent.TimeUnit.MILLISECONDS;
 /// With `failOnInvalidRule`, a rule that is not valid fails the reload, and requests fail
 /// until the first successful load. Without it, a rule that is not valid is logged and
 /// skipped, the others still apply, and until the first successful load, requests are routed
-/// by the routing group header.
+/// by the routing group header. Disabled rules are neither checked nor evaluated.
 public class RulesEngineRoutingGroupSelector
         implements RoutingGroupSelector, RoutingRulesEngine
 {

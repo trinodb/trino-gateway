@@ -37,6 +37,7 @@ test.describe('routing rules', () => {
       description: 'Airflow goes to etl',
       condition: routingRules[0].condition,
       actions: routingRules[0].actions,
+      enabled: true,
     })
     await expect(first.locator('#description')).toBeDisabled()
     await expect(first.locator('#description')).toHaveValue('Airflow goes to etl')
@@ -81,6 +82,7 @@ test.describe('routing rules', () => {
       priority: 2,
       condition: 'request.getHeader("X-Trino-Source") == "dbt"',
       actions: ['result.put("routingGroup", "etl")', 'state.put("matched", true)'],
+      enabled: true,
     })
     await expect(dialog).toBeHidden()
     await expect.poll(() => api.callsTo('/webapp/getRoutingRules').length).toBe(2)
@@ -143,6 +145,90 @@ test.describe('routing rules', () => {
 
     await expect(page.getByText('Routing rule deleted successfully')).toBeVisible()
     expect(api.callsTo('/webapp/deleteRoutingRule')[0].body).toEqual({ name: 'airflow' })
+  })
+
+  test('disables a rule from its card without opening the editor', async ({ page, api }) => {
+    await login(page)
+    await page.getByRole('link', { name: 'Routing rules' }).click()
+
+    const first = page.locator('.semi-card').filter({ hasText: 'Routing rule #1' })
+    await expect(first.getByRole('switch', { name: 'Enabled' })).toBeChecked()
+    await expect(first).not.toContainText('Disabled')
+    await first.getByRole('switch', { name: 'Enabled' }).click()
+
+    await expect(page.getByText('Routing rule disabled')).toBeVisible()
+    expect(api.callsTo('/webapp/updateRoutingRules')[0].body).toEqual({
+      name: 'airflow',
+      description: routingRules[0].description,
+      priority: routingRules[0].priority,
+      condition: routingRules[0].condition,
+      actions: routingRules[0].actions,
+      enabled: false,
+    })
+    await expect(first.getByRole('switch', { name: 'Enabled' })).not.toBeChecked()
+    await expect(first).toContainText('Disabled')
+    await expect(first.locator('#description')).toBeDisabled()
+  })
+
+  test('creates a disabled rule', async ({ page, api }) => {
+    await login(page)
+    await page.getByRole('link', { name: 'Routing rules' }).click()
+
+    await page.getByRole('button', { name: 'Add rule' }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.locator('#name').fill('dbt')
+    await dialog.locator('#condition').fill('request.getHeader("X-Trino-Source") == "dbt"')
+    await dialog.locator('#actions').fill('result.put("routingGroup", "etl")')
+    await dialog.getByRole('switch').click()
+    await dialog.locator('button', { hasText: 'Confirm' }).click()
+
+    await expect(page.getByText('Routing rule created successfully')).toBeVisible()
+    expect(api.callsTo('/webapp/createRoutingRule')[0].body).toMatchObject({ name: 'dbt', enabled: false })
+  })
+
+  test.describe('with a disabled rule', () => {
+    test.use({
+      mockOptions: {
+        overrides: {
+          '/webapp/getRoutingRules': respondWith([{ ...routingRules[0], enabled: false }, routingRules[1]]),
+        },
+      },
+    })
+
+    test('marks the rule and keeps it disabled when edited', async ({ page, api }) => {
+      await login(page)
+      await page.getByRole('link', { name: 'Routing rules' }).click()
+
+      const first = page.locator('.semi-card').filter({ hasText: 'Routing rule #1' })
+      await expect(first).toContainText('Disabled')
+      await expect(first.getByRole('switch', { name: 'Enabled' })).not.toBeChecked()
+      const second = page.locator('.semi-card').filter({ hasText: 'Routing rule #2' })
+      await expect(second).not.toContainText('Disabled')
+
+      await first.getByRole('button', { name: 'Edit' }).click()
+      await first.locator('#description').fill('Paused airflow rule')
+      await first.getByRole('button', { name: 'Save' }).click()
+
+      await expect(page.getByText('Routing rule updated successfully')).toBeVisible()
+      expect(api.callsTo('/webapp/updateRoutingRules')[0].body).toMatchObject({
+        name: 'airflow',
+        description: 'Paused airflow rule',
+        enabled: false,
+      })
+      await expect(first).toContainText('Disabled')
+    })
+
+    test('enables the rule from its card', async ({ page, api }) => {
+      await login(page)
+      await page.getByRole('link', { name: 'Routing rules' }).click()
+
+      const first = page.locator('.semi-card').filter({ hasText: 'Routing rule #1' })
+      await first.getByRole('switch', { name: 'Enabled' }).click()
+
+      await expect(page.getByText('Routing rule enabled')).toBeVisible()
+      expect(api.callsTo('/webapp/updateRoutingRules')[0].body).toMatchObject({ name: 'airflow', enabled: true })
+      await expect(first).not.toContainText('Disabled')
+    })
   })
 
   test.describe('with rules that are not applied or fail', () => {
@@ -229,6 +315,7 @@ test.describe('routing rules', () => {
       await expect(page.getByRole('button', { name: 'Edit' })).toHaveCount(0)
       await expect(page.getByRole('button', { name: 'Add rule' })).toHaveCount(0)
       await expect(page.getByRole('button', { name: 'Delete' })).toHaveCount(0)
+      await expect(page.getByRole('switch')).toHaveCount(0)
     })
   })
 

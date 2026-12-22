@@ -17,6 +17,7 @@ import com.google.common.collect.ImmutableList;
 import io.trino.gateway.ha.domain.RoutingRule;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.JsonParser;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.io.IOException;
 import java.nio.channels.FileChannel;
@@ -101,7 +102,12 @@ public class FileRoutingRulesStore
                 FileLock lock = fileChannel.lock()) {
             StringBuilder yamlContent = new StringBuilder();
             for (RoutingRule rule : routingRules) {
-                yamlContent.append(YAML_MAPPER.writeValueAsString(rule));
+                ObjectNode ruleNode = YAML_MAPPER.valueToTree(rule);
+                // Rules files that do not use the flag keep their format when a rule is changed through the API
+                if (rule.enabled()) {
+                    ruleNode.remove("enabled");
+                }
+                yamlContent.append(YAML_MAPPER.writeValueAsString(ruleNode));
             }
             Files.writeString(path, yamlContent.toString(), UTF_8);
         }

@@ -91,7 +91,7 @@ public abstract class BaseTestDatabaseMigrations
         verifyResultSetCount("SELECT name FROM gateway_backend", 0);
         verifyResultSetCount("SELECT query_id FROM query_history", 0);
         verifyResultSetCount("SELECT pin_key FROM oauth2_routing", 0);
-        verifyResultSetCount("SELECT name FROM routing_rules", 0);
+        verifyResultSetCount("SELECT name, enabled FROM routing_rules", 0);
         assertThat(indexColumns("query_history", "query_history_user_created_idx"))
                 .containsExactly("user_name", "created");
     }
