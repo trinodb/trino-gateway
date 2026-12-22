@@ -18,9 +18,11 @@ import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.Multimap;
 import io.airlift.http.client.HeaderName;
 import io.airlift.http.client.HttpClient;
+import io.airlift.http.client.HttpClientConfig;
 import io.airlift.http.client.JsonBodyGenerator;
 import io.airlift.http.client.JsonResponseHandler;
 import io.airlift.http.client.Request;
+import io.airlift.http.client.jetty.JettyHttpClient;
 import io.airlift.json.JsonCodec;
 import io.trino.gateway.ha.config.RequestAnalyzerConfig;
 import io.trino.gateway.ha.config.RulesExternalConfiguration;
@@ -30,6 +32,8 @@ import io.trino.gateway.ha.router.schema.RoutingSelectorResponse;
 import io.trino.gateway.ha.util.QueryRequestMock;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.ws.rs.WebApplicationException;
+import okhttp3.mockwebserver.MockResponse;
+import okhttp3.mockwebserver.MockWebServer;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
@@ -471,6 +475,34 @@ final class TestExternalRoutingGroupSelector
         // Execute & Verify
         assertThatThrownBy(() -> selector.findRoutingDestination(mockRequest))
                 .isInstanceOfSatisfying(WebApplicationException.class, e -> assertThat(e.getResponse().getStatus()).isEqualTo(400));
+    }
+
+    @Test
+    void testDoesNotFollowRedirects()
+            throws Exception
+    {
+        try (MockWebServer server = new MockWebServer();
+                JettyHttpClient client = new JettyHttpClient(new HttpClientConfig())) {
+            server.enqueue(new MockResponse()
+                    .setResponseCode(307)
+                    .setHeader("Location", server.url("/redirected").toString()));
+            server.enqueue(new MockResponse()
+                    .setHeader("Content-Type", "application/json")
+                    .setBody("{\"routingGroup\": \"redirected-group\"}"));
+
+            RulesExternalConfiguration rulesExternalConfiguration = provideRoutingRuleExternalConfig();
+            rulesExternalConfiguration.setUrlPath(server.url("/gateway-rules").toString());
+
+            HttpServletRequest mockRequest = prepareMockRequest();
+            when(mockRequest.getHeaderNames()).thenReturn(Collections.emptyEnumeration());
+            when(mockRequest.getHeader(ROUTING_GROUP_HEADER)).thenReturn("header-group");
+
+            RoutingSelectorResponse response = RoutingGroupSelector.byRoutingExternal(client, rulesExternalConfiguration, requestAnalyzerConfig)
+                    .findRoutingDestination(mockRequest);
+
+            assertThat(response.routingGroup()).isEqualTo("header-group");
+            assertThat(server.getRequestCount()).isEqualTo(1);
+        }
     }
 
     private Request executeAndCaptureRequest(RulesExternalConfiguration rulesExternalConfiguration, HttpServletRequest mockRequest)

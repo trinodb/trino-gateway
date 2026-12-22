@@ -79,7 +79,10 @@ routingRules:
         propagateErrors: false
 ```
 
-* Redirect URLs are not supported.
+* Redirects are not supported. If the external routing service responds with a
+  redirect, Trino Gateway does not follow it, logs the error, and routes the
+  query using the `X-Trino-Routing-Group` header. Set `urlPath` to a URL that
+  responds without a redirect.
 * Optionally, add headers to the `excludeHeaders` list to exclude requests with
   corresponding header values from being sent in the POST request.
 * Check headers to exclude when making API requests, specifics depend on the
