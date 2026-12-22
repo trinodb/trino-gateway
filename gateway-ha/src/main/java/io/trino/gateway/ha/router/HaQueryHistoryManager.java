@@ -128,6 +128,7 @@ public class HaQueryHistoryManager
                 queryDetail.getQueryId(),
                 queryDetail.getQueryText(),
                 queryDetail.getBackendUrl(),
+                queryDetail.getBackendName(),
                 queryDetail.getUser(),
                 queryDetail.getSource(),
                 queryDetail.getCaptureTime(),
@@ -157,6 +158,7 @@ public class HaQueryHistoryManager
         copy.setUser(queryDetail.getUser());
         copy.setSource(queryDetail.getSource());
         copy.setBackendUrl(queryDetail.getBackendUrl());
+        copy.setBackendName(queryDetail.getBackendName());
         copy.setCaptureTime(queryDetail.getCaptureTime());
         copy.setRoutingGroup(queryDetail.getRoutingGroup());
         copy.setExternalUrl(queryDetail.getExternalUrl());
@@ -198,6 +200,7 @@ public class HaQueryHistoryManager
             queryDetail.setQueryText(dao.queryText());
             queryDetail.setCaptureTime(dao.created());
             queryDetail.setBackendUrl(dao.backendUrl());
+            queryDetail.setBackendName(dao.backendName());
             queryDetail.setUser(dao.userName());
             queryDetail.setSource(dao.source());
             queryDetail.setRoutingGroup(dao.routingGroup());
@@ -240,6 +243,7 @@ public class HaQueryHistoryManager
             lineChart.setEpochMillis(epochMillis);
             lineChart.setQueryCount(Long.parseLong(model.get("query_count").toString()));
             lineChart.setBackendUrl(model.get("backend_url").toString());
+            lineChart.setName((String) model.get("backend_name"));
             resList.add(lineChart);
         }
         return resList;

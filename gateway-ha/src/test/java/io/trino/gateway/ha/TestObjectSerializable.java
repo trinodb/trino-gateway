@@ -26,6 +26,7 @@ import io.trino.gateway.ha.domain.request.RestLoginRequest;
 import io.trino.gateway.ha.domain.response.BackendResponse;
 import io.trino.gateway.ha.domain.response.DistributionResponse;
 import io.trino.gateway.ha.resource.EntityEditorResource;
+import io.trino.gateway.ha.router.QueryHistoryManager;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -36,6 +37,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 final class TestObjectSerializable
 {
     private final JsonMapper jsonMapper = new JsonMapperProvider().get();
+
+    @Test
+    void testQueryDetailBackendNameIsInternal()
+    {
+        QueryHistoryManager.QueryDetail detail = new QueryHistoryManager.QueryDetail();
+        detail.setBackendUrl("http://trino:8080");
+        detail.setBackendName("trino");
+        assertThat(jsonMapper.writeValueAsString(detail)).doesNotContain("backendName");
+    }
 
     @Test
     void testServerInfo()
