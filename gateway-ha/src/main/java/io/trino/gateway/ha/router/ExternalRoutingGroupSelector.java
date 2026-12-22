@@ -111,6 +111,7 @@ public class ExternalRoutingGroupSelector
                     .addHeaders(getValidHeaders(servletRequest))
                     .addHeaders(additionalHeaders)
                     .setUri(uri)
+                    .setFollowRedirects(false)
                     .setBodyGenerator(requestBodyGenerator)
                     .build();
 
