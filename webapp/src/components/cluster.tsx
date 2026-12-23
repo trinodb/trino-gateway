@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import styles from './cluster.module.scss';
 import Locale from "../locales";
 import { backendDeleteApi, backendSaveApi, backendUpdateApi, backendsApi } from "../api/webapp/cluster";
@@ -8,6 +8,10 @@ import { FormApi } from "@douyinfe/semi-ui/lib/es/form";
 import { Role, useAccessStore } from "../store";
 import { BackendData } from "../types/cluster";
 import { TagColor } from "@douyinfe/semi-ui/lib/es/tag";
+import { AutoReloadSelector } from "./auto-reload";
+import { useAutoReload } from "./use-auto-reload";
+
+const AUTO_RELOAD_STORAGE_KEY = 'gateway-cluster-auto-reload';
 
 export function Cluster() {
   const { Text } = Typography;
@@ -19,17 +23,23 @@ export function Cluster() {
   const [visibleDelete, setVisibleDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<BackendData>();
+  const requestSequenceRef = useRef(0);
+
+  const list = useCallback(() => {
+    const requestSequence = ++requestSequenceRef.current;
+    return backendsApi({})
+      .then(data => {
+        if (requestSequence === requestSequenceRef.current) {
+          setBackendData([...data].sort((a, b) => a.name.localeCompare(b.name)));
+        }
+      }).catch(() => { });
+  }, []);
+
+  const { intervalMilliseconds, updateIntervalMilliseconds } = useAutoReload(AUTO_RELOAD_STORAGE_KEY, list);
 
   useEffect(() => {
     list();
-  }, []);
-
-  const list = () => {
-    backendsApi({})
-      .then(data => {
-        setBackendData(data.sort((a, b) => a.name.localeCompare(b.name)));
-      }).catch(() => { });
-  }
+  }, [list]);
 
   const remove = () => {
     if (deleteTarget === undefined || deleting) return;
@@ -107,6 +117,13 @@ export function Cluster() {
   return (
     <>
       <Card bordered={false} className={styles.card} bodyStyle={{ padding: '10px' }}>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', marginBottom: 8 }}>
+          <AutoReloadSelector
+            intervalMilliseconds={intervalMilliseconds}
+            onChange={updateIntervalMilliseconds}
+            onRefresh={list}
+          />
+        </div>
         <Table dataSource={backendData} pagination={false} rowKey={"name"}>
           <Column title="Name" dataIndex="name" key="name"
             sorter={(a, b) => {

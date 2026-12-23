@@ -74,6 +74,40 @@ test.describe('cluster', () => {
     await expect(page.getByText('Cluster deleted successfully')).toBeVisible()
     expect(api.callsTo('/webapp/deleteBackend')[0].body).toEqual({ name: 'trino-2' })
   })
+
+  test('auto-reloads backend stats on the selected interval and manual refresh', async ({ page, api }) => {
+    let pollCount = 0
+    await page.route('**/webapp/getAllBackends', async (route) => {
+      pollCount++
+      const updatedBackends = backends.map((backend) =>
+        backend.name === 'trino-1'
+          ? { ...backend, queued: 10 + pollCount, running: 20 + pollCount }
+          : backend,
+      )
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ code: 200, msg: 'Successful.', data: updatedBackends }),
+      })
+    })
+
+    // Manual refresh triggers an immediate fetch while Auto-reload is Off
+    const initialCalls = api.callsTo('/webapp/getAllBackends').length
+    await page.getByRole('button', { name: 'Refresh now' }).click()
+    await expect(page.getByRole('row').filter({ hasText: 'trino-1' })).toContainText('11')
+    await expect(page.getByRole('row').filter({ hasText: 'trino-1' })).toContainText('21')
+    expect(pollCount).toBe(1)
+    expect(initialCalls).toBeGreaterThanOrEqual(1)
+
+    // Selecting 1s persists the preference and polls automatically
+    await page.locator('.semi-select').filter({ hasText: 'Auto-reload' }).click()
+    await page.getByRole('option', { name: '1s' }).click()
+
+    await expect.poll(() => pollCount, { timeout: 5000 }).toBeGreaterThanOrEqual(3)
+    await expect(page.getByRole('row').filter({ hasText: 'trino-1' })).toContainText(String(20 + pollCount))
+    const storedInterval = await page.evaluate(() => localStorage.getItem('gateway-cluster-auto-reload'))
+    expect(storedInterval).toBe('1000')
+  })
 })
 
 test.describe('cluster as a read-only user', () => {
