@@ -101,6 +101,10 @@ const en_US = {
       ActionsHint: "One MVEL action per line",
       NotApplied: "Not applied",
       Errors: "Errors",
+      Enabled: "Enabled",
+      Disabled: "Disabled",
+      EnableSuccess: "Routing rule enabled",
+      DisableSuccess: "Routing rule disabled",
       LoadError: "Routing rules are not applied. Routing uses the rules that last loaded successfully on this Trino Gateway instance.",  },
 };
 

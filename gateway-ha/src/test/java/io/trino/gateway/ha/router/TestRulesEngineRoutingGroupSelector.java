@@ -433,6 +433,56 @@ final class TestRulesEngineRoutingGroupSelector
     }
 
     @Test
+    void testDisabledRuleIsNotEvaluated()
+            throws ExecutionException, InterruptedException
+    {
+        TestingStore store = new TestingStore(List.of(
+                rule("airflow", 0, "etl", "airflow"),
+                disabled(rule("airflow-special", 1, "etl-special", "airflow"))));
+        RulesEngineRoutingGroupSelector selector = new RulesEngineRoutingGroupSelector(store, ONE_HOUR, requestAnalyzerConfig);
+        try {
+            selector.start();
+            assertThat(route(selector, "airflow")).isEqualTo("etl");
+            assertThat(selector.getLoadedRulesCount()).isEqualTo(1);
+
+            store.rules = List.of(
+                    disabled(rule("airflow", 0, "etl", "airflow")),
+                    rule("airflow-special", 1, "etl-special", "airflow"));
+            selector.triggerRefresh().get();
+            assertThat(route(selector, "airflow")).isEqualTo("etl-special");
+
+            store.rules = List.of(
+                    disabled(rule("airflow", 0, "etl", "airflow")),
+                    disabled(rule("airflow-special", 1, "etl-special", "airflow")));
+            selector.triggerRefresh().get();
+            assertThat(route(selector, "airflow", "header-group")).isNull();
+            assertThat(selector.getLoadedRulesCount()).isZero();
+        }
+        finally {
+            selector.stop();
+        }
+    }
+
+    @Test
+    void testDisabledInvalidRuleDoesNotFailLoad()
+    {
+        TestingStore store = new TestingStore(List.of(
+                new RoutingRule("staged", "", 0, List.of("result.put(\"routingGroup\", \"staged\")"), "request.getHeader(", false),
+                rule("airflow", 1, "etl", "airflow")));
+        RulesEngineRoutingGroupSelector selector = new RulesEngineRoutingGroupSelector(store, ONE_HOUR, requestAnalyzerConfig);
+        try {
+            selector.start();
+            assertThat(route(selector, "airflow")).isEqualTo("etl");
+            assertThat(selector.getLoadError()).isEmpty();
+            assertThat(selector.getSkippedRulesCount()).isZero();
+            assertThat(selector.getRefreshFailures()).isZero();
+        }
+        finally {
+            selector.stop();
+        }
+    }
+
+    @Test
     void testRoutingGroupKeyResolvesThroughBothSelectorClasses()
     {
         TestingStore store = new TestingStore(List.of(
@@ -474,6 +524,11 @@ final class TestRulesEngineRoutingGroupSelector
                 priority,
                 List.of("result.put(\"routingGroup\", \"%s\")".formatted(routingGroup)),
                 "request.getHeader(\"X-Trino-Source\") == \"%s\"".formatted(source));
+    }
+
+    private static RoutingRule disabled(RoutingRule rule)
+    {
+        return new RoutingRule(rule.name(), rule.description(), rule.priority(), rule.actions(), rule.condition(), false);
     }
 
     private static class TestingStore

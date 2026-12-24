@@ -24,7 +24,8 @@ public record RoutingRuleRecord(
         @ColumnName("description") String description,
         @ColumnName("priority") int priority,
         @ColumnName("actions") String actions,
-        @ColumnName("rule_condition") String condition)
+        @ColumnName("rule_condition") String condition,
+        @ColumnName("enabled") boolean enabled)
 {
     public RoutingRuleRecord
     {
