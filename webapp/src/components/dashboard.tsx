@@ -1,7 +1,10 @@
 import { useContext, useEffect, useRef, useState } from "react";
 import Locale from "../locales";
 import styles from './dashboard.module.scss';
-import * as echarts from "echarts";
+import * as echarts from "echarts/core";
+import { LineChart as EChartsLineChart, PieChart as EChartsPieChart } from "echarts/charts";
+import { GridComponent, LegendComponent, TooltipComponent } from "echarts/components";
+import { CanvasRenderer } from "echarts/renderers";
 import { Card, Col, Descriptions, Row, Tooltip } from "@douyinfe/semi-ui";
 import { distributionApi } from "../api/webapp/dashboard";
 import { DistributionDetail, DistributionChartData, LineChartData } from "../types/dashboard";
@@ -12,6 +15,9 @@ import { hasPagePermission, routersMapper } from "../router";
 import { useAccessStore } from "../store";
 import { formatZonedDateTime, formatZonedTimestamp } from "../utils/time";
 import { TimezoneContext } from "./TimezoneContext";
+
+// Register only the parts of echarts the charts below use, so the rest is not part of the bundle
+echarts.use([EChartsLineChart, EChartsPieChart, GridComponent, LegendComponent, TooltipComponent, CanvasRenderer]);
 
 export function Dashboard() {
   const access = useAccessStore();
