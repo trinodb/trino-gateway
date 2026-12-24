@@ -249,6 +249,8 @@ public class ProxyRequestHandler
             }
             // Spooled segments appear in any statement response, not only the one to the initial POST
             future = future.transform(response -> rewriteSpooledSegmentUris(response, routingDestination.clusterHost()), executor);
+            // The query page link appears in every statement response
+            future = future.transform(ProxyRequestHandler::addQueryIdToInfoUri, executor);
         }
 
         setupAsyncResponse(
@@ -495,6 +497,28 @@ public class ProxyRequestHandler
         return response;
     }
 
+    /// Adds the query ID to the query string of the query page link (`infoUri`) of Trino 483 and
+    /// later, so a browser opening the link sends the query ID, and the gateway routes the Web UI
+    /// to the Trino cluster that ran the query. See [InfoUriRewriter].
+    static ProxyResponse addQueryIdToInfoUri(ProxyResponse response)
+    {
+        if (response.statusCode() != OK.getStatusCode()) {
+            return response;
+        }
+        return InfoUriRewriter.addQueryIdParameter(response.body())
+                .map(body -> new ProxyResponse(response.statusCode(), withoutContentLength(response.headers()), body))
+                .orElse(response);
+    }
+
+    /// Returns the headers without `Content-Length`, for a body the gateway changed. The server
+    /// sets the length of the new body.
+    private static ListMultimap<HeaderName, String> withoutContentLength(ListMultimap<HeaderName, String> headers)
+    {
+        return headers.entries().stream()
+                .filter(entry -> !entry.getKey().toString().equalsIgnoreCase(CONTENT_LENGTH))
+                .collect(toImmutableListMultimap(Map.Entry::getKey, Map.Entry::getValue));
+    }
+
     /// Rewrites spooled segment URIs in a query results response to include the query id and the
     /// name of the backend that produced them as query parameters. Requests to
     /// `/v1/spooled/download/<token>` and `/v1/spooled/ack/<token>` otherwise carry no
@@ -529,10 +553,7 @@ public class ProxyRequestHandler
             if (!rewritten) {
                 return response;
             }
-            ListMultimap<HeaderName, String> headers = response.headers().entries().stream()
-                    .filter(entry -> !entry.getKey().toString().equalsIgnoreCase(CONTENT_LENGTH))
-                    .collect(toImmutableListMultimap(Map.Entry::getKey, Map.Entry::getValue));
-            return new ProxyResponse(response.statusCode(), headers, OBJECT_MAPPER.writeValueAsBytes(root));
+            return new ProxyResponse(response.statusCode(), withoutContentLength(response.headers()), OBJECT_MAPPER.writeValueAsBytes(root));
         }
         catch (JacksonException | IllegalArgumentException e) {
             log.warn(e, "Failed to rewrite spooled segment URIs, response is proxied unmodified");

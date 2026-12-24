@@ -47,7 +47,7 @@ public final class ProxyUtils
     /// [`QueryIdGenerator`](https://github.com/trinodb/trino/blob/master/core/trino-main/src/main/java/io/trino/execution/QueryIdGenerator.java)
     /// in Trino. The coordinator ID is random lowercase base32, and Trino rejects query IDs with other
     /// characters than lowercase letters, digits, and underscores.
-    private static final String QUERY_ID_REGEX = "\\d+_\\d+_\\d+_[a-z0-9]+";
+    public static final String QUERY_ID_REGEX = "\\d+_\\d+_\\d+_[a-z0-9]+";
     private static final Pattern QUERY_ID_PATTERN = Pattern.compile(QUERY_ID_REGEX);
     /// Matches query IDs as they appear in the path of a URL. The query ID must be preceded by a `/`,
     /// and must not be followed by another letter, digit, or underscore.
