@@ -138,36 +138,61 @@ curl -X POST http://localhost:8080/gateway/backend/activate/trino-2 \
  -H "Content-Type: application/json"
 ```
 
-## Update routing rules
+## Manage routing rules
 
-This endpoint is part of the `/webapp` endpoint family and requires the
-`ADMIN` role.
-
-The API can be used to programmatically update the routing rules. Rule are
-updated based on the rule name. Storage of the rules must use a writeable file
-and the configuration 'rulesType: FILE'.
-
-For this feature to work with multiple replicas of the Trino Gateway, you must
-provide a shared storage that supports file locking for the routing rules file.
-If multiple replicas are used with local storage, then rules get out of
-sync when updated.
+List the routing rules with the `API` or the `ADMIN` role. Each rule includes
+whether it is applied, and the reason if it is not:
 
 ```shell
-curl -X POST http://localhost:8080/webapp/updateRoutingRules \
+curl http://localhost:8080/gateway/routing-rules
+```
+
+Creating, updating, and deleting routing rules requires the `ADMIN` role, and
+[routing rules stored in the database](routing-rules.md#store-routing-rules-in-the-database)
+with `rulesType: DATABASE`. Use the web UI or edit the file to change rules
+with `rulesType: FILE`.
+
+Create a routing rule:
+
+```shell
+curl -X POST http://localhost:8080/gateway/routing-rules \
  -H 'Content-Type: application/json' \
  -d '{  "name": "trino-rule",
-        "description": "updated rule description",
+        "description": "rule description",
         "priority": 0,
-        "actions": ["updated action"],
-        "condition": "updated condition"
+        "actions": ["result.put(\"routingGroup\", \"etl\")"],
+        "condition": "request.getHeader(\"X-Trino-Source\") == \"airflow\""
     }'
 ```
 
-If the change is saved, but the routing rules then fail to load, for example
-because another rule is not valid and `failOnInvalidRule` is `true`, or do not
-finish loading within 5 seconds, the response has HTTP status 200 and a warning
-in `msg`. Routing keeps using the
-previously loaded rules until the rules load successfully. To check whether the
-routing rules loaded, call `GET /webapp/getRoutingRulesLoadError`. It returns
-the reason of the last failed load in `data`, or `null` if the last load
-succeeded.
+Update a routing rule. The name in the path must match the name in the body:
+
+```shell
+curl -X PUT http://localhost:8080/gateway/routing-rules/trino-rule \
+ -H 'Content-Type: application/json' \
+ -d '{  "name": "trino-rule",
+        "description": "updated rule description",
+        "priority": 1,
+        "actions": ["result.put(\"routingGroup\", \"adhoc\")"],
+        "condition": "request.getHeader(\"X-Trino-Source\") == \"airflow\""
+    }'
+```
+
+Delete a routing rule:
+
+```shell
+curl -X DELETE http://localhost:8080/gateway/routing-rules/trino-rule
+```
+
+A successful change returns HTTP status 200 and all stored routing rules as a
+JSON array. A failed request returns a JSON object with the reason in
+`message`, and one of the following HTTP status codes:
+
+* `202`: The change is saved, but the routing rules then failed to load, for
+  example because another rule is not valid and `failOnInvalidRule` is `true`,
+  or did not finish loading within 5 seconds. Routing keeps using the
+  previously loaded rules until the rules load successfully.
+* `400`: The rule is not valid, already exists, or does not exist.
+* `403`: The user lacks the required role.
+* `409`: The routing rules engine is not in use, the rules are managed by an
+  external service, or a change is attempted without `rulesType: DATABASE`.
