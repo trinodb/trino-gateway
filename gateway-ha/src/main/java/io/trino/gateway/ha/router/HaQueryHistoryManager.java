@@ -210,6 +210,10 @@ public class HaQueryHistoryManager
     @Override
     public String getBackendForQueryId(String queryId)
     {
+        if (writeBuffer != null && writeBuffer.size() > 0) {
+            log.debug("Database unavailable; skipping query_history lookup for queryId=%s, bufferSize=%s", queryId, writeBuffer.size());
+            return null;
+        }
         return dao.findBackendUrlByQueryId(queryId);
     }
 
