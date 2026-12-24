@@ -46,6 +46,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -59,6 +60,7 @@ import static org.mockito.Mockito.when;
 abstract class BaseTestQueryHistoryManager
 {
     private static final String BACKEND_URL = "http://localhost:9999";
+    private static final String BACKEND_NAME = "local-cluster";
     private static final String SQL_WORKBENCH = "sqlWorkbench";
     private static final String USER = "test@ea.com";
     private static final String SELECT_1 = "select 1";
@@ -109,6 +111,7 @@ abstract class BaseTestQueryHistoryManager
         assertThat(queryDetails).isEmpty();
         QueryHistoryManager.QueryDetail queryDetail = new QueryHistoryManager.QueryDetail();
         queryDetail.setBackendUrl(BACKEND_URL);
+        queryDetail.setBackendName(BACKEND_NAME);
         queryDetail.setSource(SQL_WORKBENCH);
         queryDetail.setUser(USER);
         queryDetail.setQueryText(SELECT_1);
@@ -128,6 +131,7 @@ abstract class BaseTestQueryHistoryManager
         assertThat(queryDetails.get(0).getCaptureTime() > queryDetails.get(1).getCaptureTime()).isTrue();
         // All queries when user is empty
         assertThat(queryDetails).hasSize(3);
+        assertThat(queryDetails).extracting(QueryHistoryManager.QueryDetail::getBackendName).containsOnly(BACKEND_NAME);
 
         queryDetails = queryHistoryManager.fetchQueryHistory(Optional.of(OTHER_USER));
         // Only 1 query when user is 'other-user'
@@ -146,6 +150,7 @@ abstract class BaseTestQueryHistoryManager
         longQuery.setQueryId("truncation_long");
         longQuery.setQueryText("select 1234567890");
         longQuery.setBackendUrl("http://localhost:9999");
+        longQuery.setBackendName(BACKEND_NAME);
         longQuery.setUser("test@ea.com");
         longQuery.setCaptureTime(System.currentTimeMillis());
         truncatingManager.submitQueryDetail(longQuery);
@@ -166,6 +171,9 @@ abstract class BaseTestQueryHistoryManager
                 .containsExactly(
                         "select 1",
                         "select 123\n-- [truncated by trino-gateway: 10 of 17 chars]");
+        assertThat(truncatingManager.fetchQueryHistory(Optional.empty()))
+                .extracting(QueryHistoryManager.QueryDetail::getBackendName)
+                .containsExactly(null, BACKEND_NAME);
     }
 
     @Test
@@ -224,6 +232,15 @@ abstract class BaseTestQueryHistoryManager
         // Should return 1 entry
         resList = queryHistoryManager.findDistribution(currentTime);
         assertThat(resList).hasSize(1);
+        assertThat(resList.getFirst().getName()).isEqualTo(BACKEND_NAME);
+
+        QueryHistoryManager.QueryDetail legacy = createQueryDetail();
+        legacy.setQueryId("legacy-distribution");
+        legacy.setBackendName(null);
+        queryHistoryManager.submitQueryDetail(legacy);
+        resList = queryHistoryManager.findDistribution(currentTime);
+        assertThat(resList).hasSize(2);
+        assertThat(resList).extracting(DistributionResponse.LineChart::getName).containsExactlyInAnyOrder(BACKEND_NAME, null);
     }
 
     @Test
@@ -297,7 +314,7 @@ abstract class BaseTestQueryHistoryManager
         doThrow(first)
                 .doNothing()
                 .when(delegate)
-                .insertHistory(anyString(), anyString(), anyString(), anyString(), anyString(), anyLong(), anyString(), anyString());
+                .insertHistory(anyString(), anyString(), anyString(), nullable(String.class), anyString(), anyString(), anyLong(), anyString(), anyString());
     }
 
     @Test
@@ -317,7 +334,7 @@ abstract class BaseTestQueryHistoryManager
         try {
             manager.submitQueryDetail(queryDetail);
             manager.stop();
-            verify(delegate, times(2)).insertHistory(anyString(), eq(SELECT_1), eq(BACKEND_URL), eq(USER), eq(SQL_WORKBENCH), anyLong(), anyString(), anyString());
+            verify(delegate, times(2)).insertHistory(anyString(), eq(SELECT_1), eq(BACKEND_URL), eq(BACKEND_NAME), eq(USER), eq(SQL_WORKBENCH), anyLong(), anyString(), anyString());
         }
         finally {
             // idempotent
@@ -331,7 +348,7 @@ abstract class BaseTestQueryHistoryManager
         QueryHistoryDao delegate = mock(QueryHistoryDao.class);
         doThrow(new IllegalStateException("bad input"))
                 .when(delegate)
-                .insertHistory(anyString(), anyString(), anyString(), anyString(), anyString(), anyLong(), anyString(), anyString());
+                .insertHistory(anyString(), anyString(), anyString(), nullable(String.class), anyString(), anyString(), anyLong(), anyString(), anyString());
 
         Jdbi mockJdbi = mock(Jdbi.class);
         when(mockJdbi.onDemand(QueryHistoryDao.class)).thenReturn(delegate);
@@ -347,7 +364,7 @@ abstract class BaseTestQueryHistoryManager
 
             // Should not have buffered, so no retry on stop
             manager.stop();
-            verify(delegate, times(1)).insertHistory(anyString(), eq(SELECT_1), eq(BACKEND_URL), eq(USER), eq(SQL_WORKBENCH), anyLong(), anyString(), anyString());
+            verify(delegate, times(1)).insertHistory(anyString(), eq(SELECT_1), eq(BACKEND_URL), eq(BACKEND_NAME), eq(USER), eq(SQL_WORKBENCH), anyLong(), anyString(), anyString());
         }
         finally {
             manager.stop();
@@ -363,7 +380,7 @@ abstract class BaseTestQueryHistoryManager
         try {
             manager.submitQueryDetail(createQueryDetail());
             // The scheduled flush retries the buffered entry without a call to stop()
-            verify(delegate, timeout(10_000).times(2)).insertHistory(anyString(), eq(SELECT_1), eq(BACKEND_URL), eq(USER), eq(SQL_WORKBENCH), anyLong(), anyString(), anyString());
+            verify(delegate, timeout(10_000).times(2)).insertHistory(anyString(), eq(SELECT_1), eq(BACKEND_URL), eq(BACKEND_NAME), eq(USER), eq(SQL_WORKBENCH), anyLong(), anyString(), anyString());
         }
         finally {
             manager.stop();
@@ -380,7 +397,7 @@ abstract class BaseTestQueryHistoryManager
         try {
             manager.submitQueryDetail(createQueryDetail());
             manager.stop();
-            verify(delegate, times(2)).insertHistory(anyString(), eq(SELECT_1), eq(BACKEND_URL), eq(USER), eq(SQL_WORKBENCH), anyLong(), anyString(), anyString());
+            verify(delegate, times(2)).insertHistory(anyString(), eq(SELECT_1), eq(BACKEND_URL), eq(BACKEND_NAME), eq(USER), eq(SQL_WORKBENCH), anyLong(), anyString(), anyString());
         }
         finally {
             manager.stop();
@@ -395,7 +412,7 @@ abstract class BaseTestQueryHistoryManager
                 .doThrow(new IllegalStateException("duplicate key"))
                 .doNothing()
                 .when(delegate)
-                .insertHistory(anyString(), anyString(), anyString(), anyString(), anyString(), anyLong(), anyString(), anyString());
+                .insertHistory(anyString(), anyString(), anyString(), nullable(String.class), anyString(), anyString(), anyLong(), anyString(), anyString());
         HaQueryHistoryManager manager = createBufferingManager(delegate, config, new Duration(1, HOURS));
         QueryHistoryManager.QueryDetail first = createQueryDetail();
         first.setQueryId("buffered_first");
@@ -405,13 +422,13 @@ abstract class BaseTestQueryHistoryManager
             manager.submitQueryDetail(first);
             manager.submitQueryDetail(second);
             // The buffer is not empty, so the second entry is buffered without an insert attempt
-            verify(delegate, never()).insertHistory(eq("buffered_second"), anyString(), anyString(), anyString(), anyString(), anyLong(), anyString(), anyString());
+            verify(delegate, never()).insertHistory(eq("buffered_second"), anyString(), anyString(), eq(BACKEND_NAME), anyString(), anyString(), anyLong(), anyString(), anyString());
 
             manager.stop();
             // The first entry fails with a non-connection error on flush and is dropped,
             // and the second entry behind it is still written
-            verify(delegate, times(2)).insertHistory(eq("buffered_first"), anyString(), anyString(), anyString(), anyString(), anyLong(), anyString(), anyString());
-            verify(delegate, times(1)).insertHistory(eq("buffered_second"), anyString(), anyString(), anyString(), anyString(), anyLong(), anyString(), anyString());
+            verify(delegate, times(2)).insertHistory(eq("buffered_first"), anyString(), anyString(), eq(BACKEND_NAME), anyString(), anyString(), anyLong(), anyString(), anyString());
+            verify(delegate, times(1)).insertHistory(eq("buffered_second"), anyString(), anyString(), eq(BACKEND_NAME), anyString(), anyString(), anyLong(), anyString(), anyString());
         }
         finally {
             manager.stop();
@@ -433,7 +450,7 @@ abstract class BaseTestQueryHistoryManager
             manager.submitQueryDetail(queryDetail);
             manager.stop();
             // Both the failed insert and the flush of the buffered entry use the truncated text
-            verify(delegate, times(2)).insertHistory(anyString(), eq(truncatedText), eq(BACKEND_URL), eq(USER), eq(SQL_WORKBENCH), anyLong(), anyString(), anyString());
+            verify(delegate, times(2)).insertHistory(anyString(), eq(truncatedText), eq(BACKEND_URL), eq(BACKEND_NAME), eq(USER), eq(SQL_WORKBENCH), anyLong(), anyString(), anyString());
             assertThat(queryDetail.getQueryText()).isEqualTo(SELECT_1);
         }
         finally {
@@ -457,6 +474,7 @@ abstract class BaseTestQueryHistoryManager
         queryDetail.setQueryId(String.valueOf(System.currentTimeMillis()));
         queryDetail.setQueryText(SELECT_1);
         queryDetail.setBackendUrl(BACKEND_URL);
+        queryDetail.setBackendName(BACKEND_NAME);
         queryDetail.setUser(USER);
         queryDetail.setSource(SQL_WORKBENCH);
         queryDetail.setCaptureTime(System.currentTimeMillis());

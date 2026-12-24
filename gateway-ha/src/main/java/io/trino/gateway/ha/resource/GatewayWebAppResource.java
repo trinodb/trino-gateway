@@ -31,6 +31,7 @@ import io.trino.gateway.ha.domain.request.QueryDistributionRequest;
 import io.trino.gateway.ha.domain.request.QueryHistoryRequest;
 import io.trino.gateway.ha.domain.response.BackendResponse;
 import io.trino.gateway.ha.domain.response.DistributionResponse;
+import io.trino.gateway.ha.router.BackendConfigurationMatcher;
 import io.trino.gateway.ha.router.BackendStateManager;
 import io.trino.gateway.ha.router.GatewayBackendManager;
 import io.trino.gateway.ha.router.HaGatewayManager;
@@ -54,6 +55,8 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
@@ -152,8 +155,8 @@ public class GatewayWebAppResource
     {
         List<ProxyBackendConfiguration> allBackends = gatewayBackendManager
                 .getAllBackends();
-        Map<String, String> urlToNameMap = allBackends
-                .stream().collect(Collectors.toMap(ProxyBackendConfiguration::getProxyTo, ProxyBackendConfiguration::getName, (_, n) -> n));
+        Map<String, String> nameToProxyTo = allBackends.stream()
+                .collect(Collectors.toMap(ProxyBackendConfiguration::getName, ProxyBackendConfiguration::getProxyTo));
         Map<Boolean, List<ProxyBackendConfiguration>> activeMap = allBackends.stream().collect(Collectors.groupingBy(ProxyBackendConfiguration::isActive));
         Map<Boolean, Integer> statusCounts = allBackends.stream()
                 .map(backendStateManager::getBackendState)
@@ -163,15 +166,26 @@ public class GatewayWebAppResource
         Integer latestHour = query.latestHour();
         Long ts = System.currentTimeMillis() - (latestHour * 60 * 60 * 1000);
         List<DistributionResponse.LineChart> lineChart = queryHistoryManager.findDistribution(ts);
-        // Query history of a backend that was removed, or whose URL changed, matches no backend name
-        lineChart.forEach(qh -> qh.setName(urlToNameMap.getOrDefault(qh.getBackendUrl(), qh.getBackendUrl())));
-        Map<String, List<DistributionResponse.LineChart>> lineChartMap = lineChart.stream().collect(Collectors.groupingBy(DistributionResponse.LineChart::getName));
+        Map<String, String> legacyNames = new HashMap<>();
+        lineChart.forEach(qh -> {
+            if (qh.getName() == null) {
+                qh.setName(legacyNames.computeIfAbsent(qh.getBackendUrl(), url ->
+                        BackendConfigurationMatcher.findBackendConfiguration(allBackends, url)
+                                .map(ProxyBackendConfiguration::getName)
+                                .orElse(url)));
+            }
+        });
+        Map<String, List<DistributionResponse.LineChart>> lineChartMap = lineChart.stream().collect(Collectors.groupingBy(
+                DistributionResponse.LineChart::getName,
+                Collectors.collectingAndThen(Collectors.toList(), points -> mergeLineChartMinutes(points, nameToProxyTo))));
         List<DistributionResponse.DistributionChart> distributionChart = lineChartMap.values().stream().map(d -> {
             DistributionResponse.DistributionChart dc = new DistributionResponse.DistributionChart();
             DistributionResponse.LineChart lc = d.get(0);
             long sum = d.stream().collect(Collectors.summarizingLong(DistributionResponse.LineChart::getQueryCount)).getSum();
             dc.setQueryCount(sum);
-            dc.setBackendUrl(lc.getBackendUrl());
+            dc.setBackendUrl(nameToProxyTo.getOrDefault(
+                    lc.getName(),
+                    d.stream().map(DistributionResponse.LineChart::getBackendUrl).min(String::compareTo).orElseThrow()));
             dc.setName(lc.getName());
             return dc;
         }).collect(Collectors.toList());
@@ -191,6 +205,25 @@ public class GatewayWebAppResource
         ZonedDateTime utcTime = zonedLocalTime.withZoneSameInstant(ZoneOffset.UTC);
         distributionResponse.setStartTime(utcTime.format(formatter));
         return Response.ok(Result.ok(distributionResponse)).build();
+    }
+
+    private static List<DistributionResponse.LineChart> mergeLineChartMinutes(List<DistributionResponse.LineChart> points, Map<String, String> nameToProxyTo)
+    {
+        return points.stream()
+                .collect(Collectors.groupingBy(DistributionResponse.LineChart::getEpochMillis))
+                .values().stream()
+                .map(minute -> {
+                    DistributionResponse.LineChart merged = new DistributionResponse.LineChart();
+                    merged.setEpochMillis(minute.get(0).getEpochMillis());
+                    merged.setName(minute.get(0).getName());
+                    merged.setBackendUrl(nameToProxyTo.getOrDefault(
+                            merged.getName(),
+                            minute.stream().map(DistributionResponse.LineChart::getBackendUrl).min(String::compareTo).orElseThrow()));
+                    merged.setQueryCount(minute.stream().mapToLong(DistributionResponse.LineChart::getQueryCount).sum());
+                    return merged;
+                })
+                .sorted(Comparator.comparing(DistributionResponse.LineChart::getEpochMillis))
+                .toList();
     }
 
     @POST

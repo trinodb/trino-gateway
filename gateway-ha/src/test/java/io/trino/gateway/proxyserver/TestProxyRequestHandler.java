@@ -37,6 +37,7 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
+import org.mockito.ArgumentCaptor;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -577,9 +578,34 @@ final class TestProxyRequestHandler
         verify(routingManager).setBackendForQueryId("20260101_000000_00000_abcde", "http://trino-a:8080");
     }
 
+    @Test
+    void testRecordBackendForQueryIdPreservesBackendName()
+    {
+        for (String backendName : new String[] {"trino-a", null}) {
+            RoutingDestination destination = new RoutingDestination(
+                    "adhoc", "http://trino-a:8080", URI.create("http://trino-a:8080/v1/statement"), "http://trino-a:8080", backendName);
+            RoutingManager routingManager = mock(RoutingManager.class);
+            QueryHistoryManager queryHistoryManager = mock(QueryHistoryManager.class);
+            io.airlift.http.client.Request request = preparePost()
+                    .setUri(destination.clusterUri())
+                    .setBodyGenerator(createStaticBodyGenerator("SELECT 1", UTF_8))
+                    .build();
+            ProxyResponse response = new ProxyResponse(200, ImmutableListMultimap.of(), "{\"id\":\"20260101_000000_00000_abcde\"}".getBytes(UTF_8));
+
+            assertThat(handler(routingManager, queryHistoryManager)
+                    .recordBackendForQueryId(request, response, Optional.of("test-user"), destination))
+                    .isSameAs(response);
+
+            ArgumentCaptor<QueryHistoryManager.QueryDetail> detail = ArgumentCaptor.forClass(QueryHistoryManager.QueryDetail.class);
+            verify(queryHistoryManager).submitQueryDetail(detail.capture());
+            assertThat(detail.getValue().getBackendName()).isEqualTo(backendName);
+            assertThat(detail.getValue().getBackendUrl()).isEqualTo("http://trino-a:8080");
+        }
+    }
+
     private static RoutingDestination destination()
     {
-        return new RoutingDestination("adhoc", "http://trino-a:8080", URI.create("http://trino-a:8080/v1/statement"), "http://trino-a:8080");
+        return new RoutingDestination("adhoc", "http://trino-a:8080", URI.create("http://trino-a:8080/v1/statement"), "http://trino-a:8080", "trino-a");
     }
 
     private static io.airlift.http.client.Request proxyRequest(RoutingDestination destination)

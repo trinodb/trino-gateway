@@ -16,6 +16,7 @@ package io.trino.gateway.ha.persistence;
 import io.airlift.log.Logger;
 import io.trino.gateway.ha.config.DataStoreConfiguration;
 import org.flywaydb.core.Flyway;
+import org.flywaydb.core.api.MigrationVersion;
 import org.flywaydb.core.api.output.MigrateResult;
 
 import java.util.Locale;
@@ -33,6 +34,11 @@ public class FlywayMigration
 
     public static void migrate(DataStoreConfiguration config)
     {
+        migrate(config, MigrationVersion.LATEST);
+    }
+
+    static void migrate(DataStoreConfiguration config, MigrationVersion target)
+    {
         if (!config.isRunMigrationsEnabled()) {
             log.info("Skip migrations as automatic migrations are disabled");
             return;
@@ -43,6 +49,7 @@ public class FlywayMigration
                 .locations(getLocation(config.getJdbcUrl()))
                 .baselineOnMigrate(true)
                 .baselineVersion("0")
+                .target(target)
                 .load();
         // V1 was changed after release to stop creating the resource group tables, so databases
         // created by Trino Gateway 18 or older recorded a different checksum. Repair updates the

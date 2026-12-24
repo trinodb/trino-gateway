@@ -104,13 +104,15 @@ public class RoutingTargetHandler
     {
         String routingGroup = defaultRoutingGroup;
         String externalUrl = cluster;
+        String backendName = null;
         if (isStatementSubmission(request)) {
             Optional<ProxyBackendConfiguration> configuration = routingManager.findBackendConfiguration(cluster);
             routingGroup = configuration.map(ProxyBackendConfiguration::getRoutingGroup).orElse(defaultRoutingGroup);
             externalUrl = configuration.map(ProxyBackendConfiguration::getExternalUrl).orElse(cluster);
+            backendName = configuration.map(ProxyBackendConfiguration::getName).orElse(null);
         }
         return new RoutingTargetResponse(
-                new RoutingDestination(routingGroup, cluster, buildUriWithNewCluster(cluster, request), externalUrl),
+                new RoutingDestination(routingGroup, cluster, buildUriWithNewCluster(cluster, request), externalUrl, backendName),
                 request);
     }
 
@@ -189,7 +191,7 @@ public class RoutingTargetHandler
             modifiedRequest = new HeaderOverrideRequestWrapper(request, routingDestination.externalHeaders());
         }
         return new RoutingTargetResponse(
-                new RoutingDestination(routingGroup, clusterHost, buildUriWithNewCluster(clusterHost, request), externalUrl),
+                new RoutingDestination(routingGroup, clusterHost, buildUriWithNewCluster(clusterHost, request), externalUrl, backendConfiguration.getName()),
                 modifiedRequest);
     }
 
