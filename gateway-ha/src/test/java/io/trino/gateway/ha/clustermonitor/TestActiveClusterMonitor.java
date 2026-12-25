@@ -13,6 +13,7 @@
  */
 package io.trino.gateway.ha.clustermonitor;
 
+import com.google.common.collect.ImmutableList;
 import io.airlift.units.Duration;
 import io.trino.gateway.ha.config.MonitorConfiguration;
 import io.trino.gateway.ha.config.ProxyBackendConfiguration;
@@ -23,12 +24,17 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.logging.Handler;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
 
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
 import static java.util.concurrent.TimeUnit.SECONDS;
@@ -495,5 +501,196 @@ final class TestActiveClusterMonitor
         backend.setName(name);
         backend.setProxyTo("http://%s.example.com:8080".formatted(name));
         return backend;
+    }
+
+    @Test
+    void testMonitorClustersThrottlesSummaryAndLogsPerPollAtDebug()
+            throws Exception
+    {
+        ProxyBackendConfiguration healthyBackend = createBackend("cluster-1");
+        ProxyBackendConfiguration unhealthyBackend = createBackend("cluster-2");
+        ProxyBackendConfiguration inactiveBackend = createBackend("cluster-inactive");
+        inactiveBackend.setActive(false);
+
+        ClusterStatsMonitor statsMonitor = backend -> {
+            if (backend.getName().equals("cluster-1")) {
+                return ClusterStats.builder("cluster-1")
+                        .trinoStatus(TrinoStatus.HEALTHY)
+                        .runningQueryCount(12)
+                        .queuedQueryCount(3)
+                        .build();
+            }
+            return ClusterStats.builder("cluster-2")
+                    .trinoStatus(TrinoStatus.UNHEALTHY)
+                    .runningQueryCount(4)
+                    .queuedQueryCount(2)
+                    .build();
+        };
+
+        List<ClusterStats> observed = new ArrayList<>();
+        AtomicBoolean allowSummary = new AtomicBoolean(true);
+        ActiveClusterMonitor monitor = new ActiveClusterMonitor(
+                Set.of(observed::addAll),
+                new StaticBackendManager(ImmutableList.of(healthyBackend, unhealthyBackend, inactiveBackend)),
+                new MonitorConfiguration(),
+                statsMonitor,
+                _ -> {},
+                () -> allowSummary.getAndSet(false));
+
+        Logger logger = Logger.getLogger(ActiveClusterMonitor.class.getName());
+        Level previousLevel = logger.getLevel();
+        boolean previousUseParentHandlers = logger.getUseParentHandlers();
+        CapturingLogHandler handler = new CapturingLogHandler();
+        logger.addHandler(handler);
+        logger.setUseParentHandlers(false);
+        logger.setLevel(Level.FINE);
+        try {
+            monitor.monitorClusters();
+            monitor.monitorClusters();
+            monitor.monitorClusters();
+
+            assertThat(observed).hasSize(9);
+            // Inactive backend is published as UNKNOWN and must not inflate unhealthy count
+            assertThat(handler.messages())
+                    .containsExactly(
+                            "FINE: Getting stats for all clusters",
+                            "INFO: Cluster monitor summary: clusters=3, healthy=1, unhealthy=1, runningQueries=16, queuedQueries=5",
+                            "FINE: Getting stats for all clusters",
+                            "FINE: Getting stats for all clusters");
+        }
+        finally {
+            monitor.stop();
+            logger.removeHandler(handler);
+            logger.setUseParentHandlers(previousUseParentHandlers);
+            logger.setLevel(previousLevel);
+        }
+    }
+
+    @Test
+    void testDefaultSummaryRateLimiterLogsFirstCycleOnlyWithinWindow()
+            throws Exception
+    {
+        ProxyBackendConfiguration backend = createBackend("cluster-1");
+        ClusterStatsMonitor statsMonitor = _ -> ClusterStats.builder("cluster-1")
+                .trinoStatus(TrinoStatus.HEALTHY)
+                .runningQueryCount(5)
+                .queuedQueryCount(1)
+                .build();
+
+        ActiveClusterMonitor monitor = new ActiveClusterMonitor(
+                Set.of(),
+                new StaticBackendManager(ImmutableList.of(backend)),
+                new MonitorConfiguration(),
+                statsMonitor);
+
+        Logger logger = Logger.getLogger(ActiveClusterMonitor.class.getName());
+        Level previousLevel = logger.getLevel();
+        boolean previousUseParentHandlers = logger.getUseParentHandlers();
+        CapturingLogHandler handler = new CapturingLogHandler();
+        logger.addHandler(handler);
+        logger.setUseParentHandlers(false);
+        logger.setLevel(Level.INFO);
+        try {
+            for (int i = 0; i < 5; i++) {
+                monitor.monitorClusters();
+            }
+
+            assertThat(handler.messages())
+                    .containsExactly("INFO: Cluster monitor summary: clusters=1, healthy=1, unhealthy=0, runningQueries=5, queuedQueries=1");
+        }
+        finally {
+            monitor.stop();
+            logger.removeHandler(handler);
+            logger.setUseParentHandlers(previousUseParentHandlers);
+            logger.setLevel(previousLevel);
+        }
+    }
+
+    private static final class CapturingLogHandler
+            extends Handler
+    {
+        private final List<String> entries = new ArrayList<>();
+
+        @Override
+        public void publish(LogRecord record)
+        {
+            entries.add(record.getLevel() + ": " + record.getMessage());
+        }
+
+        @Override
+        public void flush() {}
+
+        @Override
+        public void close() {}
+
+        List<String> messages()
+        {
+            return ImmutableList.copyOf(entries);
+        }
+    }
+
+    private static final class StaticBackendManager
+            implements GatewayBackendManager
+    {
+        private final List<ProxyBackendConfiguration> backends;
+
+        private StaticBackendManager(List<ProxyBackendConfiguration> backends)
+        {
+            this.backends = ImmutableList.copyOf(backends);
+        }
+
+        @Override
+        public List<ProxyBackendConfiguration> getAllBackends()
+        {
+            return backends;
+        }
+
+        @Override
+        public List<ProxyBackendConfiguration> getAllActiveBackends()
+        {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public List<ProxyBackendConfiguration> getActiveDefaultBackends()
+        {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public List<ProxyBackendConfiguration> getActiveBackends(String routingGroup)
+        {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public Optional<ProxyBackendConfiguration> getBackendByName(String name)
+        {
+            return backends.stream().filter(backend -> backend.getName().equals(name)).findFirst();
+        }
+
+        @Override
+        public ProxyBackendConfiguration addBackend(ProxyBackendConfiguration backend)
+        {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public ProxyBackendConfiguration updateBackend(ProxyBackendConfiguration backend)
+        {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public void deactivateBackend(String backendName)
+        {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public void activateBackend(String backendName)
+        {
+            throw new UnsupportedOperationException();
+        }
     }
 }

@@ -210,8 +210,34 @@ public abstract class BaseRoutingManager
     @Override
     public void updateBackEndHealth(String backendId, TrinoStatus value)
     {
-        log.info("backend %s isHealthy %s", backendId, value);
-        backendToStatus.put(backendId, value);
+        TrinoStatus previous = backendToStatus.put(backendId, value);
+        if (previous == value) {
+            log.debug("backend %s isHealthy %s", backendId, value);
+            return;
+        }
+
+        boolean active = gatewayBackendManager.getBackendByName(backendId)
+                .map(ProxyBackendConfiguration::isActive)
+                .orElse(true);
+        boolean warn = value == TrinoStatus.UNHEALTHY && active;
+
+        if (previous == null) {
+            if (warn) {
+                log.warn("Backend %s initial health status: %s (active=true)", backendId, value);
+            }
+            else {
+                log.info("Backend %s initial health status: %s (active=%s)", backendId, value, active);
+            }
+        }
+        else if (warn) {
+            log.warn("Backend %s health degraded: %s -> %s (active=true)", backendId, previous, value);
+        }
+        else if (value == TrinoStatus.HEALTHY) {
+            log.info("Backend %s health recovered: %s -> %s (active=%s)", backendId, previous, value, active);
+        }
+        else {
+            log.info("Backend %s health changed: %s -> %s (active=%s)", backendId, previous, value, active);
+        }
     }
 
     @Override
