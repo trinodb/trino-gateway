@@ -52,7 +52,7 @@
         <dependency>
             <groupId>com.auth0</groupId>
             <artifactId>jwks-rsa</artifactId>
-            <version>0.24.2</version>
+            <version>0.24.3</version>
         </dependency>
 
         <dependency>
