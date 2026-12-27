@@ -32,7 +32,7 @@
     "@eslint/js": "9.39.5",
     "@playwright/test": "1.66.0",
     "@types/js-cookie": "3.0.6",
-    "@types/react": "19.3.3",
+    "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "@typescript-eslint/eslint-plugin": "8.74.0",
     "@typescript-eslint/parser": "8.75.0",
