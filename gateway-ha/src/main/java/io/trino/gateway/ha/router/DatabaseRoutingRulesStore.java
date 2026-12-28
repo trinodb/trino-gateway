@@ -76,7 +76,7 @@ public class DatabaseRoutingRulesStore
                 log.debug("Routing rule '%s' actions are not a JSON array of strings: %s", record.name(), record.actions());
                 return List.of();
             });
-            rules.add(new RoutingRule(record.name(), record.description(), record.priority(), actions, record.condition()));
+            rules.add(new RoutingRule(record.name(), record.description(), record.priority(), actions, record.condition(), record.enabled()));
         }
         rules.sort(EVALUATION_ORDER);
         return new StoredRoutingRules(rules, readErrors.buildOrThrow());
@@ -91,7 +91,8 @@ public class DatabaseRoutingRulesStore
                 routingRule.description(),
                 routingRule.priority(),
                 toActionsJson(routingRule.actions()),
-                routingRule.condition());
+                routingRule.condition(),
+                routingRule.enabled());
         if (updated == 0) {
             throw new IllegalArgumentException("Routing rule not found: " + routingRule.name());
         }
@@ -107,7 +108,8 @@ public class DatabaseRoutingRulesStore
                     routingRule.description(),
                     routingRule.priority(),
                     toActionsJson(routingRule.actions()),
-                    routingRule.condition());
+                    routingRule.condition(),
+                    routingRule.enabled());
         }
         catch (StatementException e) {
             if (dao.countByName(routingRule.name()) > 0) {

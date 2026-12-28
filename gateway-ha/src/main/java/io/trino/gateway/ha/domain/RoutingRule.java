@@ -13,6 +13,7 @@
  */
 package io.trino.gateway.ha.domain;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
 import com.google.common.collect.ImmutableList;
 
 import java.util.List;
@@ -27,13 +28,16 @@ import static java.util.Objects.requireNonNullElse;
 /// @param priority priority of the routing rule. Higher number represents higher priority. If two rules have same priority then order of execution is not guaranteed.
 /// @param actions actions of the routing rule
 /// @param condition condition of the routing rule
+/// @param enabled whether routing evaluates the rule. Defaults to true if not provided, so rules stored before this flag existed stay enabled.
 public record RoutingRule(
         String name,
         String description,
         Integer priority,
         List<String> actions,
-        String condition)
+        String condition,
+        Boolean enabled)
 {
+    @JsonCreator
     public RoutingRule
     {
         requireNonNull(name, "name is null");
@@ -41,5 +45,11 @@ public record RoutingRule(
         priority = requireNonNullElse(priority, 0);
         actions = ImmutableList.copyOf(requireNonNull(actions, "actions is null"));
         requireNonNull(condition, "condition is null");
+        enabled = requireNonNullElse(enabled, true);
+    }
+
+    public RoutingRule(String name, String description, Integer priority, List<String> actions, String condition)
+    {
+        this(name, description, priority, actions, condition, true);
     }
 }

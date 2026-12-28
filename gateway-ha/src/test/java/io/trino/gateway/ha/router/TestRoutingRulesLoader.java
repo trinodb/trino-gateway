@@ -66,6 +66,41 @@ final class TestRoutingRulesLoader
         assertThat(loaded.changedOrRemovedRuleNames()).containsExactlyInAnyOrder("low", "high");
     }
 
+    @Test
+    void testDisabledRulesAreNotLoaded()
+    {
+        TestingStore store = new TestingStore(new StoredRoutingRules(List.of(HIGH, disabled(rule("disabled", 1, "true")), disabled(BAD_MVEL), LOW), Map.of()));
+
+        LoadedRoutingRules loaded = new RoutingRulesLoader(store).load();
+
+        assertThat(loaded.rules()).extracting(io.trino.gateway.ha.router.RoutingRule::getName).containsExactly("low", "high");
+        // A disabled rule is not checked, so one that is not valid is not skipped and cannot fail the load
+        assertThat(loaded.skippedRulesCount()).isZero();
+    }
+
+    @Test
+    void testReportsToggledRuleAsChanged()
+    {
+        TestingStore store = new TestingStore(new StoredRoutingRules(List.of(LOW, HIGH), Map.of()));
+        RoutingRulesLoader loader = new RoutingRulesLoader(store);
+        loader.load();
+
+        store.storedRules = new StoredRoutingRules(List.of(disabled(LOW), HIGH), Map.of());
+        LoadedRoutingRules disabledLow = loader.load();
+        assertThat(disabledLow.rules()).extracting(io.trino.gateway.ha.router.RoutingRule::getName).containsExactly("high");
+        assertThat(disabledLow.changedOrRemovedRuleNames()).containsExactly("low");
+
+        store.storedRules = new StoredRoutingRules(List.of(LOW, HIGH), Map.of());
+        LoadedRoutingRules enabledLow = loader.load();
+        assertThat(enabledLow.rules()).extracting(io.trino.gateway.ha.router.RoutingRule::getName).containsExactly("low", "high");
+        assertThat(enabledLow.changedOrRemovedRuleNames()).containsExactly("low");
+    }
+
+    private static RoutingRule disabled(RoutingRule rule)
+    {
+        return new RoutingRule(rule.name(), rule.description(), rule.priority(), rule.actions(), rule.condition(), false);
+    }
+
     private static RoutingRule rule(String name, int priority, String condition)
     {
         return new RoutingRule(name, "", priority, List.of("result.put(\"routingGroup\", \"%s\")".formatted(name)), condition);

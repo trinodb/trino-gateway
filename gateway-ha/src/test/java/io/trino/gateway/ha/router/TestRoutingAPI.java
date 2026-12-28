@@ -100,6 +100,7 @@ final class TestRoutingAPI
         assertThat(dataNode).allSatisfy(rule -> {
             assertThat(rule.get("active").asBoolean()).isTrue();
             assertThat(rule.hasNonNull("error")).isFalse();
+            assertThat(rule.get("enabled").asBoolean()).isTrue();
         });
     }
 
@@ -188,6 +189,13 @@ final class TestRoutingAPI
 
             JsonNode invalidUpdate = postJson("/webapp/updateRoutingRules", new RoutingRule("api-created", "", 5, List.of("result.put(\"routingGroup\", \"etl\")"), "request.getHeader("), 400);
             assertThat(invalidUpdate.path("msg").asText()).contains("Invalid MVEL");
+
+            RoutingRule disabledRule = new RoutingRule("api-created", "created through the API", 5, List.of("result.put(\"routingGroup\", \"etl\")"), "request.getHeader(\"X-Trino-Source\") == \"api\"", false);
+            JsonNode disabled = postJson("/webapp/updateRoutingRules", disabledRule, 200);
+            assertThat(disabled.path("data"))
+                    .filteredOn(rule -> rule.path("name").asText().equals("api-created"))
+                    .singleElement()
+                    .satisfies(rule -> assertThat(rule.path("enabled").asBoolean()).isFalse());
 
             JsonNode deleted = postJson("/webapp/deleteRoutingRule", Map.of("name", "api-created"), 200);
             assertThat(deleted.path("code").asInt()).isEqualTo(200);

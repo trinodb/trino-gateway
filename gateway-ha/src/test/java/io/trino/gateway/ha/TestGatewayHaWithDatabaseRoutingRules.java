@@ -78,9 +78,11 @@ final class TestGatewayHaWithDatabaseRoutingRules
     void testRuleCreatedThroughApiRoutesQueries()
             throws Exception
     {
+        int adhocAtStart = adhocQueries.get();
+        int etlAtStart = etlQueries.get();
         sendQuery("airflow");
-        assertThat(adhocQueries.get()).isEqualTo(1);
-        assertThat(etlQueries.get()).isZero();
+        assertThat(adhocQueries.get()).isEqualTo(adhocAtStart + 1);
+        assertThat(etlQueries.get()).isEqualTo(etlAtStart);
 
         RoutingRule rule = new RoutingRule(
                 "airflow",
@@ -94,11 +96,11 @@ final class TestGatewayHaWithDatabaseRoutingRules
         // The rule is picked up after rulesRefreshPeriod (1s in test config) without restarting the gateway.
         // Poll until the rule takes effect, rather than a fixed sleep that could flake on slow CI.
         long deadline = System.currentTimeMillis() + 10_000;
-        while (etlQueries.get() == 0 && System.currentTimeMillis() < deadline) {
+        while (etlQueries.get() == etlAtStart && System.currentTimeMillis() < deadline) {
             Thread.sleep(200);
             sendQuery("airflow");
         }
-        assertThat(etlQueries.get()).isPositive();
+        assertThat(etlQueries.get()).isGreaterThan(etlAtStart);
 
         int adhocBefore = adhocQueries.get();
         sendQuery("jupyter");
@@ -132,6 +134,31 @@ final class TestGatewayHaWithDatabaseRoutingRules
         }
         JsonNode loadError = getLoadError();
         assertThat(loadError.hasNonNull("data")).as(loadError.toString()).isFalse();
+    }
+
+    @Test
+    void testDisabledRuleDoesNotRouteQueries()
+            throws Exception
+    {
+        String condition = "request.getHeader(\"X-Trino-Source\") == \"dbt\"";
+        List<String> actions = List.of("result.put(\"routingGroup\", \"etl\")");
+        try {
+            JsonNode created = post("/webapp/createRoutingRule", new RoutingRule("dbt", "route dbt to etl", 0, actions, condition, false));
+            assertThat(created.path("code").asInt()).isEqualTo(200);
+
+            // A change is applied on the replica that handled it when the call returns
+            int etlBefore = etlQueries.get();
+            sendQuery("dbt");
+            assertThat(etlQueries.get()).isEqualTo(etlBefore);
+
+            JsonNode enabled = post("/webapp/updateRoutingRules", new RoutingRule("dbt", "route dbt to etl", 0, actions, condition, true));
+            assertThat(enabled.path("code").asInt()).isEqualTo(200);
+            sendQuery("dbt");
+            assertThat(etlQueries.get()).isEqualTo(etlBefore + 1);
+        }
+        finally {
+            post("/webapp/deleteRoutingRule", Map.of("name", "dbt"));
+        }
     }
 
     @Test

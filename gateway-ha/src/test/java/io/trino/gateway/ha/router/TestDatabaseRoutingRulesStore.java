@@ -155,6 +155,27 @@ final class TestDatabaseRoutingRulesStore
     }
 
     @Test
+    void testEnabledFlag()
+    {
+        // Rows written before the column existed, or by SQL that omits it, are enabled
+        insertRule("sql", "", 1, "[\"result.put(\\\"routingGroup\\\", \\\"etl\\\")\"]", "true");
+        assertThat(store.getRoutingRules()).extracting(RoutingRule::enabled).containsExactly(true);
+
+        RoutingRule disabled = new RoutingRule("airflow", "", 10, List.of("result.put(\"routingGroup\", \"etl\")"), "true", false);
+        store.createRoutingRule(disabled);
+        assertThat(store.getRoutingRules()).contains(disabled);
+
+        RoutingRule enabled = new RoutingRule("airflow", "", 10, List.of("result.put(\"routingGroup\", \"etl\")"), "true", true);
+        store.updateRoutingRule(enabled);
+        assertThat(store.getRoutingRules()).extracting(RoutingRule::name, RoutingRule::enabled)
+                .containsExactly(tuple("sql", true), tuple("airflow", true));
+
+        store.updateRoutingRule(disabled);
+        assertThat(store.getRoutingRules()).extracting(RoutingRule::name, RoutingRule::enabled)
+                .containsExactly(tuple("sql", true), tuple("airflow", false));
+    }
+
+    @Test
     void testRowWithInvalidActionsJsonHasNoActions()
     {
         insertRule("airflow", "", 1, "[\"result.put(\\\"routingGroup\\\", \\\"etl\\\")\"]", "true");

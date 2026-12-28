@@ -28,6 +28,7 @@ import static com.google.common.collect.ImmutableSet.toImmutableSet;
 import static java.util.Objects.requireNonNull;
 
 /// Loads the rules from a [RoutingRulesStore] and compiles them, skipping and logging the rules that are not valid.
+/// Disabled rules are left out without being checked, so they are never skipped and never fail a load.
 /// Stored rules are records with value-based equals, so the loader only recompiles when they change.
 /// Not thread-safe; called from the single refresh thread.
 final class RoutingRulesLoader
@@ -86,6 +87,11 @@ final class RoutingRulesLoader
         List<RoutingRule> compiled = new ArrayList<>();
         int skipped = 0;
         for (io.trino.gateway.ha.domain.RoutingRule rule : storedRules) {
+            // Like an inactive backend, a disabled rule is not checked, so a rule that is not valid yet can be staged
+            // without failing the load. The rule status still reports it.
+            if (!rule.enabled()) {
+                continue;
+            }
             try {
                 compiled.add(MVELRoutingRule.fromRoutingRule(rule));
             }

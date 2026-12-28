@@ -262,6 +262,30 @@ final class TestRoutingRulesManager
     }
 
     @Test
+    void testEnabledFlagInRulesFile()
+            throws IOException
+    {
+        Path rulesFile = Files.createTempFile("routing_rules", ".yml");
+        Files.copy(Path.of("src/test/resources/rules/routing_rules_update.yml"), rulesFile, REPLACE_EXISTING);
+        try {
+            RoutingRulesManager routingRulesManager = new RoutingRulesManager(new FileRoutingRulesStore(rulesFile.toString()), NO_OP_ENGINE);
+            // Rules without the flag are enabled
+            assertThat(routingRulesManager.getRoutingRules()).extracting(RoutingRule::enabled).containsOnly(true);
+
+            RoutingRule airflow = routingRulesManager.getRoutingRules().getFirst();
+            RoutingRule disabled = new RoutingRule(airflow.name(), airflow.description(), airflow.priority(), airflow.actions(), airflow.condition(), false);
+            assertThat(routingRulesManager.updateRoutingRule(disabled).getFirst()).isEqualTo(disabled);
+            assertThat(Files.readString(rulesFile)).containsOnlyOnce("enabled: false");
+
+            assertThat(routingRulesManager.updateRoutingRule(airflow).getFirst()).isEqualTo(airflow);
+            assertThat(Files.readString(rulesFile)).doesNotContain("enabled");
+        }
+        finally {
+            Files.delete(rulesFile);
+        }
+    }
+
+    @Test
     void testModificationsTriggerSelectorRefresh()
             throws IOException
     {
@@ -327,6 +351,23 @@ final class TestRoutingRulesManager
         assertThat(statuses.get(1).error()).startsWith("Invalid MVEL in routing rule 'bad-mvel'");
         assertThat(statuses.get(2).error()).isEqualTo("Routing rule 'no-actions' must have at least one action, and actions cannot be blank");
         assertThat(statuses.get(3).error()).isEqualTo("Routing rule 'bad-json' cannot be read: actions is not a JSON array of strings");
+    }
+
+    @Test
+    void testRoutingRulesWithStatusReportDisabledRulesThatAreNotValid()
+    {
+        RoutingRule disabledValid = new RoutingRule("disabled-valid", "", 0, List.of("result.put(\"routingGroup\", \"etl\")"), "true", false);
+        RoutingRule disabledBadMvel = new RoutingRule("disabled-bad-mvel", "", 1, List.of("result.put(\"routingGroup\", \"etl\")"), "request.getHeader(", false);
+        RoutingRulesStore store = mock(RoutingRulesStore.class);
+        when(store.readRoutingRules()).thenReturn(new StoredRoutingRules(List.of(disabledValid, disabledBadMvel), Map.of()));
+        RoutingRulesManager routingRulesManager = new RoutingRulesManager(store, NO_OP_ENGINE);
+
+        List<RoutingRuleStatus> statuses = routingRulesManager.getRoutingRulesWithStatus();
+
+        // Routing does not check disabled rules, so the status is where a problem shows before the rule is enabled
+        assertThat(statuses).extracting(status -> status.rule().name(), status -> status.rule().enabled(), RoutingRuleStatus::active)
+                .containsExactly(tuple("disabled-valid", false, true), tuple("disabled-bad-mvel", false, false));
+        assertThat(statuses.get(1).error()).startsWith("Invalid MVEL in routing rule 'disabled-bad-mvel'");
     }
 
     @Test
