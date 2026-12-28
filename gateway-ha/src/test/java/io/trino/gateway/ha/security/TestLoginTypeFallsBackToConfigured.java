@@ -13,13 +13,13 @@
  */
 package io.trino.gateway.ha.security;
 
-import io.trino.gateway.ha.HaGatewayLauncher;
 import io.trino.gateway.ha.HaGatewayTestUtils;
 import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.RequestBody;
 import okhttp3.Response;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
@@ -56,15 +56,16 @@ final class TestLoginTypeFallsBackToConfigured
 
     private final int routerPort = 27001 + (int) (Math.random() * 1000);
 
+    private AutoCloseable gateway;
+
     @BeforeAll
     void setup()
             throws Exception
     {
         File testConfigFile = HaGatewayTestUtils.buildGatewayConfig(POSTGRESQL, routerPort, "auth/oauth-scalar-form-only-test-config.yml");
-        String[] args = {testConfigFile.getAbsolutePath()};
         // Before the fallback fix this call threw from LoginResource's constructor and the
         // gateway never started; a successful boot here is part of what this test guards.
-        HaGatewayLauncher.main(args);
+        gateway = HaGatewayTestUtils.startGateway(testConfigFile);
     }
 
     @Test
@@ -110,5 +111,14 @@ final class TestLoginTypeFallsBackToConfigured
                 .post(RequestBody.create("", MediaType.parse("application/json; charset=utf-8")))
                 .addHeader("Authorization", encodedCredentials)
                 .build();
+    }
+
+    @AfterAll
+    void stopGateway()
+            throws Exception
+    {
+        if (gateway != null) {
+            gateway.close();
+        }
     }
 }

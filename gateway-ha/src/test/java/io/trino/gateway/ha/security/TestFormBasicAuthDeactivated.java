@@ -13,13 +13,13 @@
  */
 package io.trino.gateway.ha.security;
 
-import io.trino.gateway.ha.HaGatewayLauncher;
 import io.trino.gateway.ha.HaGatewayTestUtils;
 import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.RequestBody;
 import okhttp3.Response;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
@@ -50,12 +50,14 @@ final class TestFormBasicAuthDeactivated
 
     private final int routerPort = 29001 + (int) (Math.random() * 1000);
 
+    private AutoCloseable gateway;
+
     @BeforeAll
     void setup()
             throws Exception
     {
         File testConfigFile = HaGatewayTestUtils.buildGatewayConfig(POSTGRESQL, routerPort, "auth/form-basic-auth-deactivated-test-config.yml");
-        HaGatewayLauncher.main(new String[] {testConfigFile.getAbsolutePath()});
+        gateway = HaGatewayTestUtils.startGateway(testConfigFile);
     }
 
     @Test
@@ -96,5 +98,14 @@ final class TestFormBasicAuthDeactivated
                 .post(RequestBody.create("", JSON))
                 .addHeader("Authorization", authorization)
                 .build();
+    }
+
+    @AfterAll
+    void stopGateway()
+            throws Exception
+    {
+        if (gateway != null) {
+            gateway.close();
+        }
     }
 }

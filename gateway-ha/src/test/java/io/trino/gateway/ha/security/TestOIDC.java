@@ -14,7 +14,6 @@
 package io.trino.gateway.ha.security;
 
 import com.google.common.collect.ImmutableMap;
-import io.trino.gateway.ha.HaGatewayLauncher;
 import io.trino.gateway.ha.HaGatewayTestUtils;
 import okhttp3.Cookie;
 import okhttp3.CookieJar;
@@ -24,6 +23,7 @@ import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.RequestBody;
 import okhttp3.Response;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
@@ -166,6 +166,8 @@ final class TestOIDC
     @Container
     private static final PostgreSQLContainer GATEWAY_BACKEND_DATABASE = createPostgreSqlContainer();
 
+    private AutoCloseable gateway;
+
     @BeforeAll
     void setup()
             throws Exception
@@ -178,8 +180,7 @@ final class TestOIDC
                 .buildOrThrow();
         File testConfigFile =
                 HaGatewayTestUtils.buildGatewayConfig("auth/oauth-test-config.yml", additionalVars);
-        String[] args = {testConfigFile.getAbsolutePath()};
-        HaGatewayLauncher.main(args);
+        gateway = HaGatewayTestUtils.startGateway(testConfigFile);
     }
 
     @Test
@@ -323,5 +324,14 @@ final class TestOIDC
                 }));
         setupInsecureSsl(httpClientBuilder);
         return httpClientBuilder.build();
+    }
+
+    @AfterAll
+    void stopGateway()
+            throws Exception
+    {
+        if (gateway != null) {
+            gateway.close();
+        }
     }
 }

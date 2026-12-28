@@ -59,6 +59,8 @@ final class TestGatewayHaWithDatabaseRoutingRules
     private final AtomicInteger etlQueries = new AtomicInteger();
     private final int routerPort = 22001 + (int) (Math.random() * 1000);
 
+    private AutoCloseable gateway;
+
     @BeforeAll
     void setup()
             throws Exception
@@ -68,7 +70,7 @@ final class TestGatewayHaWithDatabaseRoutingRules
         startBackend(etlBackend, etlQueries);
 
         File testConfigFile = HaGatewayTestUtils.buildGatewayConfig(postgresql, routerPort, "test-config-with-routing-rules-database.yml");
-        HaGatewayLauncher.main(new String[] {testConfigFile.getAbsolutePath()});
+        gateway = HaGatewayTestUtils.startGateway(testConfigFile);
 
         HaGatewayTestUtils.setUpBackend("adhoc-backend", adhocBackend.url("/").toString(), "externalUrl", true, "adhoc", routerPort);
         HaGatewayTestUtils.setUpBackend("etl-backend", etlBackend.url("/").toString(), "externalUrl", true, "etl", routerPort);
@@ -222,6 +224,15 @@ final class TestGatewayHaWithDatabaseRoutingRules
         try (Response response = httpClient.newCall(request).execute()) {
             assertThat(response.code()).isEqualTo(200);
             return OBJECT_MAPPER.readTree(response.body().string());
+        }
+    }
+
+    @AfterAll
+    void stopGateway()
+            throws Exception
+    {
+        if (gateway != null) {
+            gateway.close();
         }
     }
 }

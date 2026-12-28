@@ -14,6 +14,8 @@
 package io.trino.gateway.ha;
 
 import com.google.common.collect.ImmutableMap;
+import com.google.inject.Injector;
+import io.airlift.bootstrap.LifeCycleManager;
 import io.airlift.json.JsonCodec;
 import io.airlift.log.Logger;
 import io.trino.gateway.ha.clustermonitor.ClusterStats;
@@ -59,6 +61,16 @@ public class HaGatewayTestUtils
     private static final OkHttpClient httpClient = new OkHttpClient();
 
     private HaGatewayTestUtils() {}
+
+    /// Starts a gateway in this JVM. Close it so it does not outlive the test class.
+    public static AutoCloseable startGateway(File configFile)
+            throws Exception
+    {
+        Injector injector = HaGatewayLauncher.createBootstrap(HaGatewayLauncher.loadConfiguration(configFile.toPath()))
+                .initialize();
+        LifeCycleManager lifeCycleManager = injector.getInstance(LifeCycleManager.class);
+        return lifeCycleManager::stop;
+    }
 
     public static void prepareMockBackend(
             MockWebServer backend,

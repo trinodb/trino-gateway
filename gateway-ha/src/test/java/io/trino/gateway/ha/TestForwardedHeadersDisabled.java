@@ -20,6 +20,7 @@ import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.RequestBody;
 import okhttp3.Response;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
@@ -52,6 +53,8 @@ final class TestForwardedHeadersDisabled
     int routerPort = 21001 + (int) (Math.random() * 1000);
     int backendPort;
 
+    private AutoCloseable gateway;
+
     @BeforeAll
     void setup()
             throws Exception
@@ -61,8 +64,7 @@ final class TestForwardedHeadersDisabled
         File testConfigFile =
                 HaGatewayTestUtils.buildGatewayConfig(POSTGRESQL, routerPort, "test-config-with-forwarded-headers-disabled-template.yml");
         // Start Gateway
-        String[] args = {testConfigFile.getAbsolutePath()};
-        HaGatewayLauncher.main(args);
+        gateway = HaGatewayTestUtils.startGateway(testConfigFile);
         // Now populate the backend
         HaGatewayTestUtils.setUpBackend(
                 "trino1", "http://localhost:" + backendPort, "externalUrl", true, "adhoc", routerPort);
@@ -86,5 +88,14 @@ final class TestForwardedHeadersDisabled
 
         assertThat(queryResults.getNextUri().getHost()).isEqualTo("localhost");
         assertThat(queryResults.getNextUri().getPort()).isEqualTo(backendPort);
+    }
+
+    @AfterAll
+    void stopGateway()
+            throws Exception
+    {
+        if (gateway != null) {
+            gateway.close();
+        }
     }
 }

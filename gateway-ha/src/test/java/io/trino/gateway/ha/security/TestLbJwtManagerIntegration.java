@@ -17,10 +17,11 @@ package io.trino.gateway.ha.security;
 import com.auth0.jwt.JWT;
 import com.auth0.jwt.algorithms.Algorithm;
 import io.airlift.log.Logger;
-import io.trino.gateway.ha.HaGatewayLauncher;
+import io.trino.gateway.ha.HaGatewayTestUtils;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.Response;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
@@ -72,6 +73,8 @@ final class TestLbJwtManagerIntegration
     private RSAPrivateKey privateKey;
     private Algorithm rsaAlgorithm;
 
+    private AutoCloseable gateway;
+
     @BeforeAll
     void setUp()
             throws Exception
@@ -93,8 +96,7 @@ final class TestLbJwtManagerIntegration
         File testConfigFile = createGatewayConfigFile();
 
         // Start Gateway
-        String[] args = {testConfigFile.getAbsolutePath()};
-        HaGatewayLauncher.main(args);
+        gateway = HaGatewayTestUtils.startGateway(testConfigFile);
 
         waitForGateway();
         log.info("Gateway started on port: " + routerPort);
@@ -280,5 +282,14 @@ final class TestLbJwtManagerIntegration
                 .withExpiresAt(Date.from(Instant.now().minus(1, ChronoUnit.HOURS)))
                 .withClaim("role", "API")
                 .sign(rsaAlgorithm);
+    }
+
+    @AfterAll
+    void stopGateway()
+            throws Exception
+    {
+        if (gateway != null) {
+            gateway.close();
+        }
     }
 }
