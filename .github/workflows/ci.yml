@@ -95,7 +95,13 @@ jobs:
           retention-days: 7
 
   docker-build:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-latest }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     steps:
       - name: Checkout source
@@ -107,11 +113,8 @@ jobs:
           distribution: 'corretto'
       - name: Maven Build
         run: $MAVEN install ${MAVEN_FAST_INSTALL}
-      - uses: docker/setup-qemu-action@v4.4.0
-        with:
-          platforms: amd64,arm64
       - name: Build and Test Docker Image
-        run: docker/build.sh
+        run: docker/build.sh -a ${{ matrix.arch }}
       - name: Set up Helm
         uses: azure/setup-helm@v5.1.0
         with:
