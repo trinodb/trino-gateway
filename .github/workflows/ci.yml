@@ -110,6 +110,7 @@ jobs:
         uses: actions/setup-java@v6.3.0
         with:
           java-version: 25
+          cache: 'maven'
           distribution: 'corretto'
       - name: Maven Build
         run: $MAVEN install ${MAVEN_FAST_INSTALL}
