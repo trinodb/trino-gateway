@@ -26,7 +26,10 @@ import java.util.List;
 import java.util.Optional;
 
 import static io.trino.gateway.ha.handler.ProxyUtils.extractQueryIdIfPresent;
+import static io.trino.gateway.ha.handler.ProxyUtils.extractUiQueryIdFromReferer;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 @TestInstance(Lifecycle.PER_CLASS)
 final class TestQueryIdCachingProxyHandler
@@ -244,6 +247,40 @@ final class TestQueryIdCachingProxyHandler
                 .httpHeader("X-trino-schema", defaultSchema)
                 .requestAnalyzerConfig(config)
                 .getHttpServletRequest();
+    }
+
+    @Test
+    void testExtractUiQueryIdFromReferer()
+    {
+        String id = "20200416_160256_03078_6b4yt";
+        assertThat(extractUiQueryIdFromReferer(pageRequest("/ui/api/cluster", "https://gateway.example.com/ui/?queryId=" + id))).hasValue(id);
+        assertThat(extractUiQueryIdFromReferer(pageRequest("/ui/assets/index.js", "https://gateway.example.com/ui/?queryId=" + id))).hasValue(id);
+        assertThat(extractUiQueryIdFromReferer(pageRequest("/ui", "https://gateway.example.com/ui/?queryId=" + id))).hasValue(id);
+        // The query page of Trino 482 and earlier
+        assertThat(extractUiQueryIdFromReferer(pageRequest("/ui/api/query/" + id + "/stage", "https://gateway.example.com/ui/query.html?" + id))).hasValue(id);
+        // A Web UI page under a path prefix, which a proxy in front of the gateway removes from the request
+        assertThat(extractUiQueryIdFromReferer(pageRequest("/ui/api/cluster", "https://gateway.example.com/trino/ui/?queryId=" + id))).hasValue(id);
+        assertThat(extractUiQueryIdFromReferer(pageRequest("/ui/api/cluster", "https://gateway.example.com/trino/uifoo/?queryId=" + id))).isEmpty();
+        // Only Web UI requests follow their page
+        assertThat(extractUiQueryIdFromReferer(pageRequest("/v1/info", "https://gateway.example.com/ui/?queryId=" + id))).isEmpty();
+        assertThat(extractUiQueryIdFromReferer(pageRequest("/uifoo", "https://gateway.example.com/ui/?queryId=" + id))).isEmpty();
+        // Only a Web UI page counts, not for example the query history page of the gateway
+        assertThat(extractUiQueryIdFromReferer(pageRequest("/ui/api/cluster", "https://gateway.example.com/trino-gateway/history?queryId=" + id))).isEmpty();
+        // A page without a query ID in its address
+        assertThat(extractUiQueryIdFromReferer(pageRequest("/ui/api/cluster", "https://gateway.example.com/ui/"))).isEmpty();
+        assertThat(extractUiQueryIdFromReferer(pageRequest("/ui/api/cluster", "https://gateway.example.com/ui/?queryId=not-a-query-id"))).isEmpty();
+        // Browsers never send the fragment, but one in the Referer is not read as a query ID
+        assertThat(extractUiQueryIdFromReferer(pageRequest("/ui/api/cluster", "https://gateway.example.com/ui/#/queries/" + id))).isEmpty();
+        assertThat(extractUiQueryIdFromReferer(pageRequest("/ui/api/cluster", null))).isEmpty();
+        assertThat(extractUiQueryIdFromReferer(pageRequest("/ui/api/cluster", "not a uri ^"))).isEmpty();
+    }
+
+    private static HttpServletRequest pageRequest(String path, String referer)
+    {
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        when(request.getRequestURI()).thenReturn(path);
+        when(request.getHeader("Referer")).thenReturn(referer);
+        return request;
     }
 
     private static HttpServletRequest request(String query)
