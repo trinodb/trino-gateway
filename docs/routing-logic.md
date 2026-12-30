@@ -44,6 +44,36 @@ most one monitor `taskDelay` old. Otherwise, the request goes to the default
 routing group. Trino Gateway does not keep that fallback in memory, so each
 further request with the query ID looks up the query history again.
 
+#### Trino Web UI
+
+Each statement response links to the query page in the Trino Web UI in its
+`infoUri`. Trino 482 and earlier use `/ui/query.html?<queryId>`, which carries
+the query ID. Trino 483 and later use `/ui#/queries/<queryId>`, and browsers
+don't send the part after `#`. Trino Gateway rewrites such a link to
+`/ui/?queryId=<queryId>#/queries/<queryId>`, so the browser sends the query ID,
+and the page opens on the Trino cluster that ran the query.
+
+The page loads its scripts, stylesheets, and data with requests such as
+`/ui/api/cluster` that carry no query ID. For a `/ui` request without a query
+ID, Trino Gateway uses the `queryId` parameter of the `Referer` header, if the
+`Referer` is a Web UI page. A query ID in the request URL takes precedence. If
+no Trino cluster is found for the query ID from the `Referer`, the request is
+routed like a request without a query ID.
+
+This requires the full address of the page in the `Referer` header. A proxy in
+front of Trino Gateway must not remove it, and the Web UI must not use a
+`Referrer-Policy` of `no-referrer`, `origin`, or `strict-origin`. Otherwise,
+these requests are routed like requests without a query ID. The same applies
+to:
+
+- Fonts, since the browser sends the address of the stylesheet as `Referer`.
+  This is harmless when all Trino clusters run the same Trino version.
+- The home page of the Web UI and its requests, which have no query ID.
+
+If a login page sits between the link and the Web UI, the browser can lose the
+`#/queries/<queryId>` part and open the home page of the Web UI instead of the
+query.
+
 ### Routing based on cookies
 
 OAuth2 authentication requires that the same cluster is used for each step of 
