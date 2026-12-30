@@ -819,6 +819,88 @@ class TestRoutingTargetHandler
         verify(routingManager).provideBackendConfiguration(any(), any());
     }
 
+    @Test
+    void testUiRequestFollowsTheQueryIdOfItsPage()
+    {
+        String queryId = "20261210_232744_00012_abcde";
+        when(routingManager.findBackendForQueryId(queryId)).thenReturn("https://trino-a.example.com");
+
+        RoutingTargetResponse response = handler.resolveRouting(uiRequest("/ui/api/cluster", "https://gateway.example.com/ui/?queryId=" + queryId, null));
+
+        assertThat(response.routingDestination().clusterHost()).isEqualTo("https://trino-a.example.com");
+        assertThat(response.routingDestination().clusterUri()).hasToString("https://trino-a.example.com/ui/api/cluster");
+    }
+
+    @Test
+    void testUiPageWithQueryIdParameterIsRoutedToTheQuery()
+    {
+        // The rewritten query page link of Trino 483 and later
+        String queryId = "20261210_232744_00012_abcde";
+        when(routingManager.findBackendForQueryId(queryId)).thenReturn("https://trino-a.example.com");
+
+        RoutingTargetResponse response = handler.resolveRouting(uiRequest("/ui/", null, "queryId=" + queryId));
+
+        assertThat(response.routingDestination().clusterHost()).isEqualTo("https://trino-a.example.com");
+    }
+
+    @Test
+    void testQueryIdInUrlTakesPrecedenceOverPageQueryId()
+    {
+        String pageQueryId = "20261210_232744_00012_abcde";
+        String urlQueryId = "20261210_232800_00013_fghij";
+        when(routingManager.findBackendForQueryId(urlQueryId)).thenReturn("https://trino-b.example.com");
+
+        RoutingTargetResponse response = handler.resolveRouting(uiRequest("/ui/api/query/" + urlQueryId, "https://gateway.example.com/ui/?queryId=" + pageQueryId, null));
+
+        assertThat(response.routingDestination().clusterHost()).isEqualTo("https://trino-b.example.com");
+        verify(routingManager, never()).findBackendForQueryId(pageQueryId);
+    }
+
+    @Test
+    void testPageQueryIdWithoutTrinoClusterRoutesAsBefore()
+    {
+        // Unlike a query ID in the URL, a query ID from the page does not lead to 404 Not Found
+        String queryId = "20261210_232744_00012_abcde";
+        when(routingManager.findBackendForQueryId(queryId)).thenReturn(null);
+        when(httpClient.execute(any(), any())).thenReturn(new ExternalRouterResponse(null, List.of(), ImmutableMap.of()));
+
+        RoutingTargetResponse response = handler.resolveRouting(uiRequest("/ui/api/cluster", "https://gateway.example.com/ui/?queryId=" + queryId, null));
+
+        assertThat(response.routingDestination().routingGroup()).isEqualTo("default-group");
+    }
+
+    @Test
+    void testPageQueryIdIsIgnoredOutsideWebUi()
+    {
+        when(httpClient.execute(any(), any())).thenReturn(new ExternalRouterResponse(null, List.of(), ImmutableMap.of()));
+
+        handler.resolveRouting(uiRequest("/v1/info", "https://gateway.example.com/ui/?queryId=20261210_232744_00012_abcde", null));
+
+        verify(routingManager, never()).findBackendForQueryId(any());
+    }
+
+    @Test
+    void testUiRequestWithoutPageQueryIdRoutesAsBefore()
+    {
+        when(httpClient.execute(any(), any())).thenReturn(new ExternalRouterResponse(null, List.of(), ImmutableMap.of()));
+
+        RoutingTargetResponse response = handler.resolveRouting(uiRequest("/ui/api/cluster", "https://gateway.example.com/ui/", null));
+
+        assertThat(response.routingDestination().routingGroup()).isEqualTo("default-group");
+        verify(routingManager, never()).findBackendForQueryId(any());
+    }
+
+    private static HttpServletRequest uiRequest(String path, String referer, String queryString)
+    {
+        HttpServletRequest uiRequest = Mockito.mock(HttpServletRequest.class, Mockito.withSettings().strictness(Strictness.LENIENT));
+        when(uiRequest.getMethod()).thenReturn(HttpMethod.GET);
+        when(uiRequest.getHeaderNames()).thenReturn(Collections.emptyEnumeration());
+        when(uiRequest.getRequestURI()).thenReturn(path);
+        when(uiRequest.getQueryString()).thenReturn(queryString);
+        when(uiRequest.getHeader("Referer")).thenReturn(referer);
+        return uiRequest;
+    }
+
     private RoutingTargetHandler createHandlerWithPropagateErrorsTrue()
     {
         config.getRoutingRules().getRulesExternalConfiguration().setPropagateErrors(true);

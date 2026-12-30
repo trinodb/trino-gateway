@@ -31,6 +31,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import static com.google.common.base.Strings.isNullOrEmpty;
+import static com.google.common.net.HttpHeaders.REFERER;
 import static io.trino.gateway.ha.handler.HttpUtils.TRINO_QUERY_PROPERTIES;
 import static io.trino.gateway.ha.handler.HttpUtils.TRINO_UI_PATH;
 import static io.trino.gateway.ha.handler.HttpUtils.V1_QUERY_PATH;
@@ -135,6 +136,56 @@ public final class ProxyUtils
             }
         }
         return Optional.empty();
+    }
+
+    /// Returns the query ID of the Web UI page that sent a `/ui` request, read from the `queryId`
+    /// parameter of its `Referer`.
+    ///
+    /// The query page of Trino 483 and later loads its scripts, stylesheets, and API data with
+    /// requests such as `/ui/api/cluster` that carry no query ID. The browser sends the address of
+    /// the page as `Referer`, and the gateway adds `queryId` to the address of the query page, see
+    /// `InfoUriRewriter`. So these requests can follow the query to its Trino cluster.
+    ///
+    /// Only a `Referer` that is itself a Web UI page counts, also under a path prefix. Requests that a stylesheet makes, such as for fonts, carry the
+    /// address of the stylesheet instead, and route as before. So does a request without a
+    /// `Referer`, for example when a proxy removes it or the page sets a `Referrer-Policy` such as
+    /// `origin`. The header is set by the client, which can already put a query ID in the URL, so
+    /// it allows nothing new.
+    public static Optional<String> extractUiQueryIdFromReferer(HttpServletRequest request)
+    {
+        if (!isUiPath(request.getRequestURI())) {
+            return Optional.empty();
+        }
+        String referer = request.getHeader(REFERER);
+        if (isNullOrEmpty(referer)) {
+            return Optional.empty();
+        }
+        URI page;
+        try {
+            page = URI.create(referer);
+        }
+        catch (IllegalArgumentException e) {
+            return Optional.empty();
+        }
+        String query = page.getRawQuery();
+        if (!isUiPagePath(page.getRawPath()) || isNullOrEmpty(query)) {
+            return Optional.empty();
+        }
+        Matcher matcher = QUERY_ID_PARAM_PATTERN.matcher(query);
+        return matcher.matches() ? Optional.of(matcher.group(1)) : Optional.empty();
+    }
+
+    private static boolean isUiPath(String path)
+    {
+        return path != null && (path.equals(TRINO_UI_PATH) || path.startsWith(TRINO_UI_PATH + "/"));
+    }
+
+    /// Returns whether the path of a `Referer` is a Web UI page, with a `/ui` path segment
+    /// anywhere, so `/trino/ui/` counts too. The browser sends the public address of the page,
+    /// which keeps a path prefix that a proxy in front of the gateway removes from the request.
+    private static boolean isUiPagePath(String path)
+    {
+        return path != null && (path.endsWith(TRINO_UI_PATH) || path.contains(TRINO_UI_PATH + "/"));
     }
 
     public static URI buildUriWithNewCluster(String backendHost, HttpServletRequest request)

@@ -45,6 +45,7 @@ import static io.trino.gateway.ha.handler.HttpUtils.USER_HEADER;
 import static io.trino.gateway.ha.handler.HttpUtils.V1_SPOOLED_PATH;
 import static io.trino.gateway.ha.handler.ProxyUtils.buildUriWithNewCluster;
 import static io.trino.gateway.ha.handler.ProxyUtils.extractQueryIdIfPresent;
+import static io.trino.gateway.ha.handler.ProxyUtils.extractUiQueryIdFromReferer;
 import static jakarta.ws.rs.core.MediaType.TEXT_PLAIN_TYPE;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Objects.requireNonNull;
@@ -86,7 +87,11 @@ public class RoutingTargetHandler
                 // Segment URIs also carry the query ID, but the Trino cluster named in them is used
                 // first, so segment requests do not read the query history
                 .or(() -> getValidatedSpooledBackend(request))
-                .or(() -> queryId.isPresent() ? queryId.map(routingManager::findBackendForQueryId) : getPreviousCluster(request));
+                .or(() -> queryId.isPresent()
+                        ? queryId.map(routingManager::findBackendForQueryId)
+                        // A Web UI request without a query ID follows the query of its page. Unlike a
+                        // query ID in the URL, one without a Trino cluster does not fail the request.
+                        : extractUiQueryIdFromReferer(request).map(routingManager::findBackendForQueryId).or(() -> getPreviousCluster(request)));
         RoutingTargetResponse response = knownCluster
                 .map(cluster -> knownClusterResponse(cluster, request))
                 .orElseGet(() -> resolveNonStickyRouting(queryId, request));
