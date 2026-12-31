@@ -50,6 +50,7 @@ final class TestAuthorization
 {
     private static final OkHttpClient httpClient = new OkHttpClient();
     private static final ObjectMapper objectMapper = new ObjectMapper();
+    private static final String ROUTING_RULE = "{\"name\": \"rule\", \"description\": \"\", \"priority\": 0, \"actions\": [\"result.put(\\\"routingGroup\\\", \\\"etl\\\")\"], \"condition\": \"false\"}";
     @Container
     private static final PostgreSQLContainer POSTGRESQL = createPostgreSqlContainer();
 
@@ -173,6 +174,45 @@ final class TestAuthorization
         try (Response response = httpClient.newCall(request).execute()) {
             assertThat(response.code()).isEqualTo(403);
             assertThat(objectMapper.readTree(response.body().string()).get("code").asInt()).isEqualTo(403);
+        }
+    }
+
+    @Test
+    void testRoutingRulesApiRoles()
+            throws IOException
+    {
+        String path = "/gateway/routing-rules";
+        // An authorized request gets 409, since this configuration does not use the routing rules engine
+        // admin1 has the ADMIN role, which allows reading and changing the routing rules
+        assertThat(getStatusCode("GET", path, "admin1:admin1_password")).isEqualTo(409);
+        assertThat(getStatusCode("POST", path, "admin1:admin1_password")).isEqualTo(409);
+        assertThat(getStatusCode("PUT", path + "/rule", "admin1:admin1_password")).isEqualTo(409);
+        assertThat(getStatusCode("DELETE", path + "/rule", "admin1:admin1_password")).isEqualTo(409);
+
+        // user1 has the API role, which allows reading the routing rules, but every change requires ADMIN
+        assertThat(getStatusCode("GET", path, "user1:password_user1")).isEqualTo(409);
+        assertThat(getStatusCode("POST", path, "user1:password_user1")).isEqualTo(403);
+        assertThat(getStatusCode("PUT", path + "/rule", "user1:password_user1")).isEqualTo(403);
+        assertThat(getStatusCode("DELETE", path + "/rule", "user1:password_user1")).isEqualTo(403);
+
+        // user2 only has the USER role
+        assertThat(getStatusCode("GET", path, "user2:password_user2")).isEqualTo(403);
+        assertThat(getStatusCode("POST", path, "user2:password_user2")).isEqualTo(403);
+        assertThat(getStatusCode("PUT", path + "/rule", "user2:password_user2")).isEqualTo(403);
+        assertThat(getStatusCode("DELETE", path + "/rule", "user2:password_user2")).isEqualTo(403);
+    }
+
+    private int getStatusCode(String method, String path, String credentials)
+            throws IOException
+    {
+        RequestBody body = method.equals("POST") || method.equals("PUT") ? RequestBody.create(ROUTING_RULE, MediaType.parse("application/json; charset=utf-8")) : null;
+        Request request = new Request.Builder()
+                .url("http://localhost:" + routerPort + path)
+                .method(method, body)
+                .addHeader("Authorization", basicAuthorization(credentials))
+                .build();
+        try (Response response = httpClient.newCall(request).execute()) {
+            return response.code();
         }
     }
 

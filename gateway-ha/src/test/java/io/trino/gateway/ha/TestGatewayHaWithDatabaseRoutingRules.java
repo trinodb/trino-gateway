@@ -135,6 +135,81 @@ final class TestGatewayHaWithDatabaseRoutingRules
     }
 
     @Test
+    void testRoutingRulesApi()
+            throws Exception
+    {
+        String path = "/gateway/routing-rules";
+        RoutingRule rule = new RoutingRule("rest-created", "created through the API", 5, List.of("result.put(\"routingGroup\", \"etl\")"), "false");
+        RoutingRule updatedRule = new RoutingRule("rest-created", "updated through the API", 5, rule.actions(), rule.condition());
+
+        try {
+            // Plain JSON, without the code, msg, and data structure of the web UI endpoints
+            JsonNode created = send("POST", path, rule, 200);
+            assertThat(created.isArray()).isTrue();
+            assertThat(created.findValuesAsString("name")).contains("rest-created");
+
+            assertThat(send("POST", path, rule, 400).path("message").asText()).contains("already exists");
+            assertThat(send("POST", path, new RoutingRule("rest-invalid", "", 5, rule.actions(), "request.getHeader("), 400).path("message").asText()).contains("Invalid MVEL");
+
+            assertThat(send("PUT", path + "/rest-created", updatedRule, 200).findValuesAsString("description")).contains("updated through the API");
+            assertThat(send("PUT", path + "/other-name", updatedRule, 400).path("message").asText()).contains("must match");
+
+            JsonNode listed = send("GET", path, null, 200);
+            assertThat(listed.isArray()).isTrue();
+            assertThat(listed).anySatisfy(listedRule -> {
+                assertThat(listedRule.get("name").asText()).isEqualTo("rest-created");
+                assertThat(listedRule.get("description").asText()).isEqualTo("updated through the API");
+                assertThat(listedRule.get("active").asBoolean()).isTrue();
+            });
+
+            assertThat(send("DELETE", path + "/rest-created", null, 200).findValuesAsString("name")).doesNotContain("rest-created");
+            assertThat(send("DELETE", path + "/rest-created", null, 400).path("message").asText()).contains("not found");
+        }
+        finally {
+            send("DELETE", path + "/rest-created", null, null);
+        }
+    }
+
+    @Test
+    void testRoutingRulesApiChangeSavedButNotApplied()
+            throws Exception
+    {
+        String path = "/gateway/routing-rules";
+        try (Connection connection = DriverManager.getConnection(postgresql.getJdbcUrl(), postgresql.getUsername(), postgresql.getPassword());
+                Statement statement = connection.createStatement()) {
+            statement.executeUpdate(
+                    """
+                    INSERT INTO routing_rules (name, description, priority, actions, rule_condition)
+                    VALUES ('rest-broken', '', 0, '["result.put(\\"routingGroup\\", \\"etl\\")"]', 'request.getHeader(')
+                    """);
+        }
+        try {
+            RoutingRule rule = new RoutingRule("rest-not-applied", "", 0, List.of("result.put(\"routingGroup\", \"etl\")"), "false");
+            assertThat(send("POST", path, rule, 202).path("message").asText())
+                    .isEqualTo("Routing rule 'rest-not-applied' was saved, but the routing rules are not applied: 1 routing rules are not valid");
+        }
+        finally {
+            send("DELETE", path + "/rest-broken", null, null);
+            send("DELETE", path + "/rest-not-applied", null, null);
+        }
+    }
+
+    private JsonNode send(String method, String path, Object body, Integer expectedStatus)
+            throws IOException
+    {
+        Request request = new Request.Builder()
+                .url("http://localhost:" + routerPort + path)
+                .method(method, body == null ? null : RequestBody.create(OBJECT_MAPPER.writeValueAsString(body), JSON))
+                .build();
+        try (Response response = httpClient.newCall(request).execute()) {
+            if (expectedStatus != null) {
+                assertThat(response.code()).isEqualTo(expectedStatus);
+            }
+            return OBJECT_MAPPER.readTree(response.body().string());
+        }
+    }
+
+    @Test
     void testRoutingRulesMetricsExported()
             throws IOException
     {
