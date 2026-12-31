@@ -14,6 +14,7 @@
 package io.trino.gateway.ha.config;
 
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableSortedSet;
 import com.google.common.collect.Streams;
 import io.trino.gateway.ha.security.UserMapping;
 
@@ -22,12 +23,22 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.regex.Pattern;
 
 import static io.trino.gateway.ha.handler.HttpUtils.V1_STATEMENT_PATH;
 import static io.trino.gateway.ha.security.ClientCertificateIdentityExtractor.SUBJECT_DN_FIELD;
+import static java.lang.String.CASE_INSENSITIVE_ORDER;
 
 public class HaGatewayConfiguration
 {
+    // Token characters of RFC 9110
+    private static final Pattern HEADER_NAME_PATTERN = Pattern.compile("[a-zA-Z0-9!#$%&'*+.^_`|~-]+");
+    private static final Set<String> RESERVED_HEADERS = ImmutableSortedSet.orderedBy(CASE_INSENSITIVE_ORDER)
+            .add("Content-Length", "Content-Type", "Host")
+            .build();
+
     private Map<String, String> serverConfig = new HashMap<>();
     private DataStoreConfiguration dataStore;
     private MonitorConfiguration monitor = new MonitorConfiguration();
@@ -318,6 +329,7 @@ public class HaGatewayConfiguration
     // setters in document order and checking inside a setter would depend on which field is set first.
     public void validate()
     {
+        validateRulesExternalConfiguration();
         if (clientCertificateJwtAuthentication == null) {
             // Nothing reads these without the bridge block, so accepting them would silently do nothing
             if (optionalNonBlank(requestAnalyzerConfig.getClientCertificateIdentityField()).isPresent()
@@ -340,6 +352,35 @@ public class HaGatewayConfiguration
                     "clientCertificateUserMappingFile contains \"allow\": false rules, which are matched against the whole certificate subject DN. " +
                             "Set clientCertificateIdentityField to " + SUBJECT_DN_FIELD + " so those rules apply, or rewrite them to match the extracted '" + identityField + "' value");
         }
+    }
+
+    private void validateRulesExternalConfiguration()
+    {
+        if (routingRules == null || routingRules.getRulesExternalConfiguration() == null) {
+            return;
+        }
+        RulesExternalConfiguration rulesExternalConfiguration = routingRules.getRulesExternalConfiguration();
+        Set<String> headerNames = new TreeSet<>(CASE_INSENSITIVE_ORDER);
+        // Never include header values in error messages, since they can contain credentials
+        rulesExternalConfiguration.getAdditionalHeaders().forEach((name, value) -> {
+            if (name == null || !HEADER_NAME_PATTERN.matcher(name).matches()) {
+                throw new HaGatewayConfigurationException("Header name '%s' in rulesExternalConfiguration.additionalHeaders is invalid".formatted(name));
+            }
+            // These headers are derived from the request to the external routing service itself
+            if (RESERVED_HEADERS.contains(name)) {
+                throw new HaGatewayConfigurationException("Header %s cannot be in rulesExternalConfiguration.additionalHeaders".formatted(name));
+            }
+            if (!headerNames.add(name)) {
+                throw new HaGatewayConfigurationException("Header %s appears more than once in rulesExternalConfiguration.additionalHeaders".formatted(name));
+            }
+            if (value == null) {
+                throw new HaGatewayConfigurationException("Value of header %s in rulesExternalConfiguration.additionalHeaders is null".formatted(name));
+            }
+            // Catches a trailing newline from a secret file, which is a common mistake
+            if (value.chars().anyMatch(c -> (c < ' ' && c != '\t') || c == 0x7F)) {
+                throw new HaGatewayConfigurationException("Value of header %s in rulesExternalConfiguration.additionalHeaders contains a control character".formatted(name));
+            }
+        });
     }
 
     private void validateStatementPath(String statementPath, List<String> statementPaths)

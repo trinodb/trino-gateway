@@ -15,6 +15,7 @@ package io.trino.gateway.ha.router;
 
 import com.google.common.annotations.VisibleForTesting;
 import com.google.common.collect.ArrayListMultimap;
+import com.google.common.collect.ImmutableListMultimap;
 import com.google.common.collect.ImmutableSortedSet;
 import com.google.common.collect.Multimap;
 import io.airlift.http.client.HeaderName;
@@ -58,6 +59,8 @@ public class ExternalRoutingGroupSelector
 {
     private static final Logger log = Logger.get(ExternalRoutingGroupSelector.class);
     private final Set<String> excludeHeaders;
+    private final Set<String> additionalHeaderNames;
+    private final Multimap<HeaderName, String> additionalHeaders;
     private final URI uri;
     private final boolean propagateErrors;
     private final HttpClient httpClient;
@@ -75,6 +78,14 @@ public class ExternalRoutingGroupSelector
                 .add("Content-Length")
                 .addAll(rulesExternalConfiguration.getExcludeHeaders())
                 .build();
+        Map<String, String> configuredAdditionalHeaders = rulesExternalConfiguration.getAdditionalHeaders();
+        this.additionalHeaderNames = ImmutableSortedSet.orderedBy(CASE_INSENSITIVE_ORDER)
+                .addAll(configuredAdditionalHeaders.keySet())
+                .build();
+        // Validated by HaGatewayConfiguration.validate() at startup
+        ImmutableListMultimap.Builder<HeaderName, String> additionalHeadersBuilder = ImmutableListMultimap.builder();
+        configuredAdditionalHeaders.forEach((name, value) -> additionalHeadersBuilder.put(HeaderName.of(name), value));
+        this.additionalHeaders = additionalHeadersBuilder.build();
         propagateErrors = rulesExternalConfiguration.isPropagateErrors();
 
         this.requestAnalyzerConfig = requestAnalyzerConfig;
@@ -98,7 +109,9 @@ public class ExternalRoutingGroupSelector
             Request request = preparePost()
                     .addHeader(CONTENT_TYPE, JSON_UTF_8.toString())
                     .addHeaders(getValidHeaders(servletRequest))
+                    .addHeaders(additionalHeaders)
                     .setUri(uri)
+                    .setFollowRedirects(false)
                     .setBodyGenerator(requestBodyGenerator)
                     .build();
 
@@ -170,7 +183,8 @@ public class ExternalRoutingGroupSelector
         Multimap<HeaderName, String> headers = ArrayListMultimap.create();
         for (String name : list(servletRequest.getHeaderNames())) {
             for (String value : list(servletRequest.getHeaders(name))) {
-                if (!excludeHeaders.contains(name)) {
+                // Configured additional headers replace client headers with the same name
+                if (!excludeHeaders.contains(name) && !additionalHeaderNames.contains(name)) {
                     headers.put(HeaderName.of(name), value);
                 }
             }
