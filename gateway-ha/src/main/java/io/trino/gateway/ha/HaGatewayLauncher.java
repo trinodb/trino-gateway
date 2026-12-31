@@ -34,6 +34,7 @@ import io.trino.gateway.ha.module.HaGatewayProviderModule;
 import io.trino.gateway.ha.persistence.FlywayMigration;
 import org.weakref.jmx.guice.MBeanModule;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -47,9 +48,21 @@ public class HaGatewayLauncher
 {
     private static final Logger logger = Logger.get(HaGatewayLauncher.class);
 
-    private void start(List<Module> additionalModules, HaGatewayConfiguration configuration)
+    private HaGatewayLauncher() {}
+
+    public static HaGatewayConfiguration loadConfiguration(Path path)
+            throws IOException
     {
-        long startTime = System.nanoTime();
+        String config = Files.readString(path);
+        HaGatewayConfiguration configuration = YAML_MAPPER.readValue(replaceEnvironmentVariables(config), HaGatewayConfiguration.class);
+        configuration.validate();
+        return configuration;
+    }
+
+    /// Migrates the database and creates the application, which the caller initializes.
+    public static Bootstrap createBootstrap(HaGatewayConfiguration configuration)
+    {
+        FlywayMigration.migrate(configuration.getDataStore());
 
         String version = requireNonNullElse(HaGatewayLauncher.class.getPackage().getImplementationVersion(), "unknown");
         ImmutableList.Builder<Module> modules = ImmutableList.builder();
@@ -66,10 +79,15 @@ public class HaGatewayLauncher
                 new TracingModule("trino-gateway", version),
                 new HaGatewayProviderModule(configuration),
                 new BaseApp(configuration));
-        modules.addAll(additionalModules);
+        modules.addAll(addModules(configuration));
 
-        Bootstrap app = new Bootstrap(modules.build())
+        return new Bootstrap(modules.build())
                 .setRequiredConfigurationProperties(configuration.getServerConfig());
+    }
+
+    private static void start(Bootstrap app)
+    {
+        long startTime = System.nanoTime();
         try {
             app.initialize();
         }
@@ -109,11 +127,6 @@ public class HaGatewayLauncher
         if (args.length != 1) {
             throw new IllegalArgumentException("Expected exactly one argument (path of configuration file)");
         }
-        String config = Files.readString(Path.of(args[0]));
-        HaGatewayConfiguration haGatewayConfiguration = YAML_MAPPER.readValue(replaceEnvironmentVariables(config), HaGatewayConfiguration.class);
-        haGatewayConfiguration.validate();
-        FlywayMigration.migrate(haGatewayConfiguration.getDataStore());
-        List<Module> modules = addModules(haGatewayConfiguration);
-        new HaGatewayLauncher().start(modules, haGatewayConfiguration);
+        start(createBootstrap(loadConfiguration(Path.of(args[0]))));
     }
 }

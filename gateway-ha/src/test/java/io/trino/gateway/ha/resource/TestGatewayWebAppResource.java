@@ -13,7 +13,6 @@
  */
 package io.trino.gateway.ha.resource;
 
-import io.trino.gateway.ha.HaGatewayLauncher;
 import io.trino.gateway.ha.HaGatewayTestUtils;
 import io.trino.gateway.ha.clustermonitor.ClusterStats;
 import io.trino.gateway.ha.clustermonitor.TrinoStatus;
@@ -34,6 +33,7 @@ import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.RequestBody;
 import okhttp3.Response;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
@@ -66,6 +66,8 @@ final class TestGatewayWebAppResource
     private final OkHttpClient httpClient = new OkHttpClient();
     private final int routerPort = 28001 + (int) (Math.random() * 1000);
 
+    private AutoCloseable gateway;
+
     @BeforeAll
     void setup()
             throws Exception
@@ -73,7 +75,7 @@ final class TestGatewayWebAppResource
         // This configuration has no routing rules section, so the rules engine is not in use
         File configFile = HaGatewayTestUtils.buildGatewayConfig(
                 POSTGRESQL, routerPort, "test-config-no-monitor-template.yml");
-        HaGatewayLauncher.main(new String[] {configFile.getAbsolutePath()});
+        gateway = HaGatewayTestUtils.startGateway(configFile);
     }
 
     @Test
@@ -173,5 +175,14 @@ final class TestGatewayWebAppResource
         lineChart.setQueryCount(queryCount);
         lineChart.setEpochMillis(0L);
         return lineChart;
+    }
+
+    @AfterAll
+    void stopGateway()
+            throws Exception
+    {
+        if (gateway != null) {
+            gateway.close();
+        }
     }
 }

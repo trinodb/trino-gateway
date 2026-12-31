@@ -21,6 +21,7 @@ import okhttp3.Protocol;
 import okhttp3.Request;
 import okhttp3.RequestBody;
 import okhttp3.Response;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.TestInstance.Lifecycle;
@@ -53,6 +54,8 @@ final class TestGatewayHaSingleBackend
 
     int routerPort = 21001 + (int) (Math.random() * 1000);
 
+    private AutoCloseable gateway;
+
     @BeforeAll
     void setup()
             throws Exception
@@ -62,8 +65,7 @@ final class TestGatewayHaSingleBackend
         File testConfigFile =
                 HaGatewayTestUtils.buildGatewayConfig(POSTGRESQL, routerPort, "test-config-template.yml");
         // Start Gateway
-        String[] args = {testConfigFile.getAbsolutePath()};
-        HaGatewayLauncher.main(args);
+        gateway = HaGatewayTestUtils.startGateway(testConfigFile);
         // Now populate the backend
         HaGatewayTestUtils.setUpBackend(
                 "trino1", "http://localhost:" + backendPort, "externalUrl", true, "adhoc", routerPort);
@@ -120,5 +122,14 @@ final class TestGatewayHaSingleBackend
     List<Protocol> protocols()
     {
         return ImmutableList.of(Protocol.HTTP_1_1, Protocol.H2_PRIOR_KNOWLEDGE);
+    }
+
+    @AfterAll
+    void stopGateway()
+            throws Exception
+    {
+        if (gateway != null) {
+            gateway.close();
+        }
     }
 }

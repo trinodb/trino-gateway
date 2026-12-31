@@ -13,7 +13,7 @@
  */
 package io.trino.gateway.proxyserver;
 
-import io.trino.gateway.ha.HaGatewayLauncher;
+import io.trino.gateway.ha.HaGatewayTestUtils;
 import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
@@ -67,6 +67,8 @@ final class TestProxyRequestSizeLimit
     private final AtomicReference<String> receivedBody = new AtomicReference<>();
     private final AtomicInteger receivedStatements = new AtomicInteger();
 
+    private AutoCloseable gateway;
+
     @BeforeAll
     void setup()
             throws Exception
@@ -94,7 +96,7 @@ final class TestProxyRequestSizeLimit
         backend.start(backendPort);
 
         File testConfigFile = buildGatewayConfig(POSTGRESQL, routerPort, "test-config-with-request-limit-template.yml");
-        HaGatewayLauncher.main(new String[] {testConfigFile.getAbsolutePath()});
+        gateway = HaGatewayTestUtils.startGateway(testConfigFile);
 
         setUpBackend("request-limit", "http://localhost:" + backendPort, "externalUrl", true, "adhoc", routerPort);
     }
@@ -151,5 +153,14 @@ final class TestProxyRequestSizeLimit
             request.header(CONTENT_ENCODING, "gzip");
         }
         return request.build();
+    }
+
+    @AfterAll
+    void stopGateway()
+            throws Exception
+    {
+        if (gateway != null) {
+            gateway.close();
+        }
     }
 }

@@ -29,6 +29,7 @@ import okhttp3.mockwebserver.Dispatcher;
 import okhttp3.mockwebserver.MockResponse;
 import okhttp3.mockwebserver.MockWebServer;
 import okhttp3.mockwebserver.RecordedRequest;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
@@ -90,6 +91,8 @@ final class TestGatewayHaMultipleBackend
 
     private final OkHttpClient httpClient = new OkHttpClient();
 
+    private AutoCloseable gateway;
+
     @BeforeAll
     void setup()
             throws Exception
@@ -124,8 +127,7 @@ final class TestGatewayHaMultipleBackend
                 HaGatewayTestUtils.buildGatewayConfig(POSTGRESQL, routerPort, "test-config-template.yml");
 
         // Start Gateway
-        String[] args = {testConfigFile.getAbsolutePath()};
-        HaGatewayLauncher.main(args);
+        gateway = HaGatewayTestUtils.startGateway(testConfigFile);
         // Now populate the backend
         HaGatewayTestUtils.setUpBackend(
                 "trino1", "http://localhost:" + backend1Port, "externalUrl", true, "adhoc", routerPort);
@@ -419,6 +421,15 @@ final class TestGatewayHaMultipleBackend
     {
         try (Response response = client.newCall(request).execute()) {
             return Cookie.parseAll(response.request().url(), response.headers());
+        }
+    }
+
+    @AfterAll
+    void stopGateway()
+            throws Exception
+    {
+        if (gateway != null) {
+            gateway.close();
         }
     }
 }

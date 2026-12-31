@@ -13,9 +13,10 @@
  */
 package io.trino.gateway.proxyserver;
 
-import io.trino.gateway.ha.HaGatewayLauncher;
+import io.trino.gateway.ha.HaGatewayTestUtils;
 import io.trino.jdbc.TrinoResultSet;
 import org.jdbi.v3.core.Jdbi;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
@@ -56,14 +57,15 @@ final class TestProxyRequestHandlerQueryHistoryDisabled
     private final int routerPort = 22001 + (int) (Math.random() * 1000);
     private Jdbi jdbi;
 
+    private AutoCloseable gateway;
+
     @BeforeAll
     void setup()
             throws Exception
     {
         File testConfigFile = buildGatewayConfig(POSTGRESQL, routerPort, "test-config-with-query-history-disabled.yml");
 
-        String[] args = {testConfigFile.getAbsolutePath()};
-        HaGatewayLauncher.main(args);
+        gateway = HaGatewayTestUtils.startGateway(testConfigFile);
 
         setUpBackend("trino", "http://localhost:" + TRINO.getMappedPort(8080), "externalUrl", true, "adhoc", routerPort);
 
@@ -101,5 +103,14 @@ final class TestProxyRequestHandlerQueryHistoryDisabled
                         .list());
 
         assertThat(queryHistory).isEmpty();
+    }
+
+    @AfterAll
+    void stopGateway()
+            throws Exception
+    {
+        if (gateway != null) {
+            gateway.close();
+        }
     }
 }

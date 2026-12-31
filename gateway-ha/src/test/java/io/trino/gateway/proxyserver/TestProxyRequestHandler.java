@@ -15,7 +15,7 @@ package io.trino.gateway.proxyserver;
 
 import com.google.common.collect.ImmutableListMultimap;
 import io.airlift.http.client.HttpClient;
-import io.trino.gateway.ha.HaGatewayLauncher;
+import io.trino.gateway.ha.HaGatewayTestUtils;
 import io.trino.gateway.ha.config.HaGatewayConfiguration;
 import io.trino.gateway.ha.handler.schema.RoutingDestination;
 import io.trino.gateway.ha.router.OAuth2RoutingStore;
@@ -135,6 +135,8 @@ final class TestProxyRequestHandler
     private final String customBinaryEndpoint = "/v1/custom/binary";
     private final String healthCheckEndpoint = "/v1/info";
 
+    private AutoCloseable gateway;
+
     @BeforeAll
     void setup()
             throws Exception
@@ -228,8 +230,7 @@ final class TestProxyRequestHandler
 
         File testConfigFile = buildGatewayConfig(POSTGRESQL, routerPort, "test-config-template.yml");
 
-        String[] args = {testConfigFile.getAbsolutePath()};
-        HaGatewayLauncher.main(args);
+        gateway = HaGatewayTestUtils.startGateway(testConfigFile);
 
         setUpBackend("custom", "http://localhost:" + customBackendPort, "externalUrl", true, "adhoc", routerPort);
         setUpBackend("custom-base-path", "http://localhost:" + customBackendPort + BASE_PATH, "externalUrl", true, BASE_PATH_ROUTING_GROUP, routerPort);
@@ -617,5 +618,14 @@ final class TestProxyRequestHandler
         CRC32 crc32 = new CRC32();
         crc32.update(bytes);
         return crc32.getValue();
+    }
+
+    @AfterAll
+    void stopGateway()
+            throws Exception
+    {
+        if (gateway != null) {
+            gateway.close();
+        }
     }
 }

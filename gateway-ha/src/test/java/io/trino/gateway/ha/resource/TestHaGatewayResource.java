@@ -14,7 +14,6 @@
 package io.trino.gateway.ha.resource;
 
 import io.airlift.json.JsonCodec;
-import io.trino.gateway.ha.HaGatewayLauncher;
 import io.trino.gateway.ha.HaGatewayTestUtils;
 import io.trino.gateway.ha.clustermonitor.ClusterStats;
 import io.trino.gateway.ha.clustermonitor.TrinoStatus;
@@ -23,6 +22,7 @@ import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.RequestBody;
 import okhttp3.Response;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
@@ -48,13 +48,15 @@ final class TestHaGatewayResource
     private final OkHttpClient httpClient = new OkHttpClient();
     final int routerPort = 23001 + (int) (Math.random() * 1000);
 
+    private AutoCloseable gateway;
+
     @BeforeAll
     void setup()
             throws Exception
     {
         File configFile = HaGatewayTestUtils.buildGatewayConfig(
                 POSTGRESQL, routerPort, "test-config-no-monitor-template.yml");
-        HaGatewayLauncher.main(new String[] {configFile.getAbsolutePath()});
+        gateway = HaGatewayTestUtils.startGateway(configFile);
         addBackend("update-to-active-test", false);
         addBackend("update-to-inactive-test", true);
         addBackend("remove-test", true);
@@ -181,6 +183,15 @@ final class TestHaGatewayResource
                 .build();
         try (Response response = httpClient.newCall(request).execute()) {
             return JsonCodec.jsonCodec(ClusterStats.class).fromJson(response.body().string());
+        }
+    }
+
+    @AfterAll
+    void stopGateway()
+            throws Exception
+    {
+        if (gateway != null) {
+            gateway.close();
         }
     }
 }

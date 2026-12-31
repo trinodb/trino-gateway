@@ -13,13 +13,13 @@
  */
 package io.trino.gateway.ha.resource;
 
-import io.trino.gateway.ha.HaGatewayLauncher;
 import io.trino.gateway.ha.HaGatewayTestUtils;
 import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.RequestBody;
 import okhttp3.Response;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.TestInstance.Lifecycle;
@@ -49,13 +49,15 @@ final class TestPostResourceMediaTypes
     private final OkHttpClient httpClient = new OkHttpClient();
     private final int routerPort = 24001 + (int) (Math.random() * 1000);
 
+    private AutoCloseable gateway;
+
     @BeforeAll
     void setup()
             throws Exception
     {
         File configFile = HaGatewayTestUtils.buildGatewayConfig(
                 POSTGRESQL, routerPort, "test-config-no-monitor-template.yml");
-        HaGatewayLauncher.main(new String[] {configFile.getAbsolutePath()});
+        gateway = HaGatewayTestUtils.startGateway(configFile);
         for (String name : new String[] {"activate", "deactivate", "update", "delete", "entity"}) {
             assertPost("/gateway/backend/modify/add", backend(name, "initial", name.equals("deactivate")), JSON, 200);
         }
@@ -136,6 +138,15 @@ final class TestPostResourceMediaTypes
         try (Response response = httpClient.newCall(request).execute()) {
             assertThat(response.code()).isEqualTo(200);
             return response.body().string();
+        }
+    }
+
+    @AfterAll
+    void stopGateway()
+            throws Exception
+    {
+        if (gateway != null) {
+            gateway.close();
         }
     }
 }

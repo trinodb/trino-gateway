@@ -14,7 +14,6 @@
 package io.trino.gateway.ha.router;
 
 import io.airlift.json.JsonCodec;
-import io.trino.gateway.ha.HaGatewayLauncher;
 import io.trino.gateway.ha.HaGatewayTestUtils;
 import io.trino.gateway.ha.config.QueryLinkType;
 import io.trino.gateway.ha.config.UIConfiguration;
@@ -24,6 +23,7 @@ import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.RequestBody;
 import okhttp3.Response;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
@@ -50,6 +50,8 @@ final class TestRoutingAPI
     int routerPort = 21001 + (int) (Math.random() * 1000);
     int backendPort;
 
+    private AutoCloseable gateway;
+
     @BeforeAll
     void setup()
             throws Exception
@@ -66,8 +68,7 @@ final class TestRoutingAPI
         File testConfigFile =
                 HaGatewayTestUtils.buildGatewayConfig(postgresql, routerPort, "test-config-with-routing-rules-api.yml");
         // Start Gateway
-        String[] args = {testConfigFile.getAbsolutePath()};
-        HaGatewayLauncher.main(args);
+        gateway = HaGatewayTestUtils.startGateway(testConfigFile);
         // Now populate the backend
         HaGatewayTestUtils.setUpBackend(
                 "trino1", "http://localhost:" + backendPort, "externalUrl", true, "adhoc", routerPort);
@@ -269,6 +270,15 @@ final class TestRoutingAPI
         try (Response response = httpClient.newCall(request).execute()) {
             assertThat(response.code()).isEqualTo(400);
             assertThat(response.body().string()).contains("actions is null");
+        }
+    }
+
+    @AfterAll
+    void stopGateway()
+            throws Exception
+    {
+        if (gateway != null) {
+            gateway.close();
         }
     }
 }

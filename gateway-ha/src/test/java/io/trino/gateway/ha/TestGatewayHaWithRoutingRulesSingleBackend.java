@@ -19,6 +19,7 @@ import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.RequestBody;
 import okhttp3.Response;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
@@ -50,6 +51,8 @@ final class TestGatewayHaWithRoutingRulesSingleBackend
 
     int routerPort = 21001 + (int) (Math.random() * 1000);
 
+    private AutoCloseable gateway;
+
     @BeforeAll
     void setup()
             throws Exception
@@ -60,8 +63,7 @@ final class TestGatewayHaWithRoutingRulesSingleBackend
         File testConfigFile =
                 HaGatewayTestUtils.buildGatewayConfig(POSTGRESQL, routerPort, "test-config-with-routing-template.yml");
         // Start Gateway
-        String[] args = {testConfigFile.getAbsolutePath()};
-        HaGatewayLauncher.main(args);
+        gateway = HaGatewayTestUtils.startGateway(testConfigFile);
         // Now populate the backend
         HaGatewayTestUtils.setUpBackend(
                 "trino1", "http://localhost:" + backendPort, "externalUrl", true, "system", routerPort);
@@ -101,5 +103,14 @@ final class TestGatewayHaWithRoutingRulesSingleBackend
         assertThat(backendConfiguration).hasSize(1);
         assertThat(backendConfiguration[0].isActive()).isTrue();
         assertThat(backendConfiguration[0].getRoutingGroup()).isNotEqualTo("adhoc");
+    }
+
+    @AfterAll
+    void stopGateway()
+            throws Exception
+    {
+        if (gateway != null) {
+            gateway.close();
+        }
     }
 }
