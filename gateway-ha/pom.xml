@@ -26,7 +26,7 @@
         <dep.flyway.version>13.15.0</dep.flyway.version>
         <dep.mockito.version>5.25.0</dep.mockito.version>
         <dep.okhttp3.version>5.5.1</dep.okhttp3.version>
-        <dep.okio.version>3.18.2</dep.okio.version>
+        <dep.okio.version>3.19.0</dep.okio.version>
         <dep.trino.version>484</dep.trino.version>
     </properties>
 
