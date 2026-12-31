@@ -17,6 +17,29 @@ export default defineConfig((mode: ConfigEnv) => {
       // every build, so bundles from earlier builds do not end up in the JAR.
       outDir: 'target/classes/static',
       emptyOutDir: true,
+      rollupOptions: {
+        output: {
+          // Large dependencies go into chunks of their own. They change less often than the
+          // application code, so browsers keep them cached across releases. Only modules that
+          // are part of the build are assigned, otherwise the chunks also get the styles of
+          // every Semi Design component, including the ones the web UI does not use.
+          manualChunks(id, { getModuleInfo }) {
+            if (!getModuleInfo(id)?.isIncluded) {
+              return undefined;
+            }
+            if (/[\\/]node_modules[\\/](echarts|zrender)[\\/]/.test(id)) {
+              return 'echarts';
+            }
+            if (/[\\/]node_modules[\\/]@douyinfe[\\/]/.test(id)) {
+              return 'semi';
+            }
+            if (/[\\/]node_modules[\\/](react|react-dom|react-is|react-router|react-router-dom|scheduler|use-sync-external-store)[\\/]/.test(id)) {
+              return 'react';
+            }
+            return undefined;
+          },
+        },
+      },
     },
     css: {
       preprocessorOptions: {

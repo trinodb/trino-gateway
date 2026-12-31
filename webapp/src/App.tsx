@@ -9,10 +9,10 @@ import {
 import { Login } from './components/login';
 import { RootLayout as Layout } from './components/layout';
 import { hasPagePermission, routers } from './router';
-import { Empty, LocaleProvider } from '@douyinfe/semi-ui';
+import { Empty, LocaleProvider, Spin } from '@douyinfe/semi-ui';
 import { getSemiLang } from './locales';
 import { useAccessStore, useConfigStore } from './store';
-import { useEffect } from 'react';
+import { Suspense, useEffect } from 'react';
 import { getCSSVar } from './utils/utils';
 import { IllustrationIdle, IllustrationIdleDark } from '@douyinfe/semi-illustrations';
 import { fetchTokenApi, loginTypeApi } from './api/webapp/login';
@@ -78,15 +78,17 @@ function Screen() {
     <>
       {access.isAuthorized() ? (
         <Layout>
-          <Routes>
-            {routers.flatMap(router => {
-              return hasPagePermission(router, access) ? [<Route {...router.routeProps} key={router.itemKey} />] : [];
-            })}
-            {/* Landing page */}
-            <Route path="/" element={<Navigate to="/dashboard" />} />
-            {/* Default page */}
-            <Route path="*" element={<Home />} key={"*"} />
-          </Routes>
+          <Suspense fallback={<Spin size="large" style={{ margin: '100px' }} />}>
+            <Routes>
+              {routers.flatMap(router => {
+                return hasPagePermission(router, access) ? [<Route {...router.routeProps} key={router.itemKey} />] : [];
+              })}
+              {/* Landing page */}
+              <Route path="/" element={<Navigate to="/dashboard" />} />
+              {/* Default page */}
+              <Route path="*" element={<Home />} key={"*"} />
+            </Routes>
+          </Suspense>
         </Layout>
       ) : (
         <>

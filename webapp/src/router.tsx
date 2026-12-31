@@ -3,12 +3,9 @@ import {NavItemProps, NavItemPropsWithItems, SubNavProps} from "@douyinfe/semi-u
 import styles from './components/layout.module.scss';
 import {RouteProps} from "react-router-dom";
 import Locale from "./locales";
-import {Dashboard} from './components/dashboard';
-import {Cluster} from './components/cluster';
-import {History} from './components/history';
 import {AccessControlStore, Role} from "./store";
 import {IconHistory, IconList} from "@douyinfe/semi-icons";
-import {RoutingRules} from "./components/routing-rules.tsx";
+import {Cluster, Dashboard, History, RoutingRules} from "./pages";
 
 export interface SubItemItem extends NavItemPropsWithItems {
   routeProps: RouteProps,
