@@ -525,12 +525,19 @@ independently:
 - `USER`: log in to the web UI, and view the dashboard, the Trino clusters, and
   their own query history. Every user of the web UI needs this role.
 
-Like Trino, Trino Gateway requires the `ADMIN` or `API` role for every resource
-that does not belong to Trino Gateway and has no `@RolesAllowed` annotation.
-This covers the metrics and JMX endpoints, and the resources of custom modules
-listed under `modules` in the configuration. A custom resource can set its own
-roles with `@RolesAllowed`, for example `@RolesAllowed("USER")`. It cannot be
-made accessible without authentication.
+When authentication is configured, Trino Gateway requires the `ADMIN` or `API`
+role for resources outside the `io.trino.gateway` package and its subpackages
+if neither the resource class nor the method has a `@RolesAllowed` annotation.
+This covers the metrics and JMX endpoints, and resources in other packages
+provided by custom modules listed under `modules` in the configuration.
+
+Resources in the `io.trino.gateway` package and its subpackages without a
+`@RolesAllowed` annotation on the class or method are accessible without Trino
+Gateway authentication.
+
+Use a separate package for custom module resources and specify the required
+roles with `@RolesAllowed`, for example `@RolesAllowed("USER")`, on each resource
+class or method.
 
 A request from an authenticated user who lacks the role it requires fails with
 HTTP status `403`, and the `code` in the response body is `403` as well.
