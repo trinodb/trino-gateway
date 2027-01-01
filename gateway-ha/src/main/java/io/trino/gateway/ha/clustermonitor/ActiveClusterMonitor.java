@@ -15,6 +15,7 @@ package io.trino.gateway.ha.clustermonitor;
 
 import com.google.common.annotations.VisibleForTesting;
 import com.google.common.collect.ImmutableList;
+import com.google.common.util.concurrent.RateLimiter;
 import com.google.inject.Inject;
 import io.airlift.log.Logger;
 import io.airlift.units.Duration;
@@ -38,6 +39,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 import static com.google.common.base.Preconditions.checkArgument;
@@ -49,6 +51,7 @@ import static java.util.concurrent.TimeUnit.NANOSECONDS;
 public class ActiveClusterMonitor
 {
     private static final Logger log = Logger.get(ActiveClusterMonitor.class);
+    private static final long SUMMARY_INTERVAL_SECONDS = 60;
 
     private volatile boolean isInitialized;
     private final Set<TrinoClusterStatsObserver> clusterStatsObservers;
@@ -59,6 +62,7 @@ public class ActiveClusterMonitor
     private final ClusterStatsMonitor clusterStatsMonitor;
     private final ExecutorService executorService;
     private final Consumer<List<ProxyBackendConfiguration>> checkOrder;
+    private final BooleanSupplier shouldLogSummary;
     private final ScheduledExecutorService scheduledExecutor = Executors.newSingleThreadScheduledExecutor();
 
     @Inject
@@ -69,7 +73,12 @@ public class ActiveClusterMonitor
             ClusterStatsMonitor clusterStatsMonitor)
     {
         // Shuffle the order of the checks in each cycle, see monitorClusters()
-        this(clusterStatsObservers, gatewayBackendManager, monitorConfiguration, clusterStatsMonitor, Collections::shuffle);
+        this(clusterStatsObservers,
+                gatewayBackendManager,
+                monitorConfiguration,
+                clusterStatsMonitor,
+                Collections::shuffle,
+                RateLimiter.create(1.0 / SUMMARY_INTERVAL_SECONDS)::tryAcquire);
     }
 
     /// Creates a monitor with a custom order of the health checks in each cycle.
@@ -84,6 +93,23 @@ public class ActiveClusterMonitor
             ClusterStatsMonitor clusterStatsMonitor,
             Consumer<List<ProxyBackendConfiguration>> checkOrder)
     {
+        this(clusterStatsObservers,
+                gatewayBackendManager,
+                monitorConfiguration,
+                clusterStatsMonitor,
+                checkOrder,
+                RateLimiter.create(1.0 / SUMMARY_INTERVAL_SECONDS)::tryAcquire);
+    }
+
+    @VisibleForTesting
+    ActiveClusterMonitor(
+            Set<TrinoClusterStatsObserver> clusterStatsObservers,
+            GatewayBackendManager gatewayBackendManager,
+            MonitorConfiguration monitorConfiguration,
+            ClusterStatsMonitor clusterStatsMonitor,
+            Consumer<List<ProxyBackendConfiguration>> checkOrder,
+            BooleanSupplier shouldLogSummary)
+    {
         checkArgument(monitorConfiguration.getThreadPoolSize() > 0, "monitor threadPoolSize must be greater than 0");
         this.clusterStatsMonitor = requireNonNull(clusterStatsMonitor, "clusterStatsMonitor is null");
         this.clusterStatsObservers = requireNonNull(clusterStatsObservers, "clusterStatsObservers is null");
@@ -92,6 +118,7 @@ public class ActiveClusterMonitor
         this.checkInactiveBackends = monitorConfiguration.isCheckInactiveBackends();
         this.executorService = Executors.newFixedThreadPool(monitorConfiguration.getThreadPoolSize());
         this.checkOrder = requireNonNull(checkOrder, "checkOrder is null");
+        this.shouldLogSummary = requireNonNull(shouldLogSummary, "shouldLogSummary is null");
     }
 
     @PostConstruct
@@ -133,10 +160,12 @@ public class ActiveClusterMonitor
     /// thread in every cycle, and would never be checked while other backends do not respond. The
     /// checks are therefore submitted in the order of `checkOrder`, which shuffles the backends by
     /// default. A `threadPoolSize` of at least the number of backends lets every check start.
-    private void monitorClusters()
+    @VisibleForTesting
+    void monitorClusters()
             throws InterruptedException
     {
-        log.info("Getting stats for all clusters");
+        log.debug("Getting stats for all clusters");
+        List<ClusterStats> publishedStats = new ArrayList<>();
         List<ProxyBackendConfiguration> allClusters = new ArrayList<>();
         for (ProxyBackendConfiguration backend : gatewayBackendManager.getAllBackends()) {
             if (checkInactiveBackends || backend.isActive()) {
@@ -145,7 +174,7 @@ public class ActiveClusterMonitor
             else {
                 // The status is held in memory by each Trino Gateway server, so a cluster deactivated
                 // through another server, or directly in the database, would otherwise keep its last status
-                publish(unknownClusterStats(backend));
+                publish(unknownClusterStats(backend), publishedStats);
             }
         }
         checkOrder.accept(allClusters);
@@ -171,7 +200,7 @@ public class ActiveClusterMonitor
             }
             ClusterStats stats = future.resultNow();
             completedChecks.add(stats.clusterId());
-            publish(stats);
+            publish(stats, publishedStats);
         }
         // Do not let checks that take longer than the monitor interval delay the next cycle
         for (ProxyBackendConfiguration backend : allClusters) {
@@ -183,7 +212,7 @@ public class ActiveClusterMonitor
             if (!future.cancel(true)) {
                 // The check completed after the deadline, but before it could be cancelled
                 if (future.state() == Future.State.SUCCESS) {
-                    publish(future.resultNow());
+                    publish(future.resultNow(), publishedStats);
                 }
                 continue;
             }
@@ -192,7 +221,7 @@ public class ActiveClusterMonitor
             Long startTime = checkStartTimes.get(name);
             if (startTime != null && startTime - deadline < 0) {
                 log.warn("Health check of backend %s did not complete within %s", name, taskDelay);
-                publish(unhealthyClusterStats(backend));
+                publish(unhealthyClusterStats(backend), publishedStats);
             }
             else {
                 // All monitor threads were busy until the deadline, so the backend was not checked
@@ -200,6 +229,18 @@ public class ActiveClusterMonitor
             }
         }
         isInitialized = true;
+        if (shouldLogSummary.getAsBoolean()) {
+            long healthy = publishedStats.stream().filter(stats -> stats.trinoStatus() == TrinoStatus.HEALTHY).count();
+            long unhealthy = publishedStats.stream().filter(stats -> stats.trinoStatus() == TrinoStatus.UNHEALTHY).count();
+            int running = publishedStats.stream().mapToInt(ClusterStats::runningQueryCount).sum();
+            int queued = publishedStats.stream().mapToInt(ClusterStats::queuedQueryCount).sum();
+            log.info("Cluster monitor summary: clusters=%d, healthy=%d, unhealthy=%d, runningQueries=%d, queuedQueries=%d",
+                    publishedStats.size(),
+                    healthy,
+                    unhealthy,
+                    running,
+                    queued);
+        }
     }
 
     private ClusterStats monitorCluster(ProxyBackendConfiguration backend)
@@ -223,8 +264,9 @@ public class ActiveClusterMonitor
         return getClusterStatsBuilder(backend).trinoStatus(TrinoStatus.UNKNOWN).build();
     }
 
-    private void publish(ClusterStats stats)
+    private void publish(ClusterStats stats, List<ClusterStats> publishedStats)
     {
+        publishedStats.add(stats);
         for (TrinoClusterStatsObserver observer : clusterStatsObservers) {
             observer.observe(ImmutableList.of(stats));
         }
