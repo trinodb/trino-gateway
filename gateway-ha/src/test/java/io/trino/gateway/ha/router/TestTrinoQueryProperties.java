@@ -48,6 +48,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -790,6 +792,20 @@ final class TestTrinoQueryProperties
         String function = "CREATE FUNCTION f(x bigint) RETURNS bigint BEGIN %s RETURN x; END";
         assertThat(TrinoQueryProperties.nestingDepthExceeds(function.formatted("IF (x) > 0 THEN ".repeat(limit + 1)), limit)).isFalse();
         assertThat(TrinoQueryProperties.nestingDepthExceeds(function.formatted("IF (x > 0) AND x < 9 THEN ".repeat(limit + 1)), limit)).isFalse();
+    }
+
+    @Test
+    void testNestingDepthWarningRateLimit()
+    {
+        AtomicLong lastWarningMillis = new AtomicLong();
+        long minuteMillis = TimeUnit.MINUTES.toMillis(1);
+        long firstWarningMillis = minuteMillis;
+
+        assertThat(TrinoQueryProperties.shouldLogNestingDepthWarning(lastWarningMillis, firstWarningMillis)).isTrue();
+        assertThat(TrinoQueryProperties.shouldLogNestingDepthWarning(lastWarningMillis, firstWarningMillis)).isFalse();
+        assertThat(TrinoQueryProperties.shouldLogNestingDepthWarning(lastWarningMillis, firstWarningMillis + minuteMillis - 1)).isFalse();
+        assertThat(TrinoQueryProperties.shouldLogNestingDepthWarning(lastWarningMillis, firstWarningMillis + minuteMillis)).isTrue();
+        assertThat(TrinoQueryProperties.shouldLogNestingDepthWarning(lastWarningMillis, firstWarningMillis + minuteMillis + 1)).isFalse();
     }
 
     @Test
