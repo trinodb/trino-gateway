@@ -239,7 +239,7 @@ public class ProxyRequestHandler
             future = future.transform(response -> recordOAuth2Challenge(remoteUri, response), executor);
         }
 
-        if (statementPaths.stream().anyMatch(request.getUri().getPath()::startsWith)) {
+        if (statementPaths.stream().anyMatch(servletRequest.getRequestURI()::startsWith)) {
             if (request.getMethod().equals(HttpMethod.POST)) {
                 Optional<String> username = ((TrinoRequestUser) servletRequest.getAttribute(TRINO_REQUEST_USER)).getUser();
                 future = future.transform(response -> recordBackendForQueryId(request, response, username, routingDestination), executor);
