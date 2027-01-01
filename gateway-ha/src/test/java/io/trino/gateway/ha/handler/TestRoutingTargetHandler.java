@@ -58,6 +58,7 @@ import java.util.Optional;
 import static io.trino.gateway.ha.handler.HttpUtils.TRINO_QUERY_PROPERTIES;
 import static io.trino.gateway.ha.handler.HttpUtils.USER_HEADER;
 import static io.trino.gateway.ha.handler.HttpUtils.V1_STATEMENT_PATH;
+import static io.trino.gateway.ha.router.RoutingGroupSelector.ROUTING_GROUP_HEADER;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.concurrent.TimeUnit.MINUTES;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -178,6 +179,23 @@ class TestRoutingTargetHandler
         Mockito.reset(routingManager);
         when(routingManager.provideBackendConfiguration(any(), any())).thenReturn(new ProxyBackendConfiguration());
         config.getRoutingRules().getRulesExternalConfiguration().setPropagateErrors(false);
+    }
+
+    @Test
+    void testNewRoutingPreservesSelectedBackendName()
+    {
+        ProxyBackendConfiguration selected = clusterConfiguration("http://trino-etl.internal:8080/trino");
+        when(routingManager.provideBackendConfiguration(any(), any())).thenReturn(selected);
+        HttpServletRequest newRequest = Mockito.mock(HttpServletRequest.class);
+        when(newRequest.getMethod()).thenReturn(HttpMethod.GET);
+        when(newRequest.getHeader(USER_HEADER)).thenReturn("test-user");
+        when(newRequest.getHeader(ROUTING_GROUP_HEADER)).thenReturn("default-group");
+        when(newRequest.getRequestURI()).thenReturn(V1_STATEMENT_PATH);
+
+        RoutingTargetResponse response = handler.resolveRouting(newRequest);
+
+        assertThat(response.routingDestination().backendName()).isEqualTo("trino-etl");
+        verify(routingManager, never()).findBackendConfiguration(anyString());
     }
 
     @Test
@@ -527,6 +545,7 @@ class TestRoutingTargetHandler
         assertThat(response.routingDestination().clusterHost()).isEqualTo(backendUrl);
         assertThat(response.routingDestination().routingGroup()).isEqualTo("etl");
         assertThat(response.routingDestination().externalUrl()).isEqualTo("https://trino-etl.example.com");
+        assertThat(response.routingDestination().backendName()).isEqualTo("trino-etl");
     }
 
     @Test
@@ -541,6 +560,7 @@ class TestRoutingTargetHandler
         assertThat(response.routingDestination().clusterHost()).isEqualTo(backendUrl);
         assertThat(response.routingDestination().routingGroup()).isEqualTo("default-group");
         assertThat(response.routingDestination().externalUrl()).isEqualTo(backendUrl);
+        assertThat(response.routingDestination().backendName()).isNull();
     }
 
     @Test
@@ -552,6 +572,7 @@ class TestRoutingTargetHandler
 
         RoutingTargetResponse response = handler.resolveRouting(queryIdRequest(queryId));
         assertThat(response.routingDestination().clusterHost()).isEqualTo(backendUrl);
+        assertThat(response.routingDestination().backendName()).isNull();
         verify(routingManager, never()).findBackendConfiguration(anyString());
     }
 
@@ -575,6 +596,7 @@ class TestRoutingTargetHandler
             assertThat(response.routingDestination().clusterHost()).isEqualTo(backendUrl);
             assertThat(response.routingDestination().routingGroup()).isEqualTo("etl");
             assertThat(response.routingDestination().externalUrl()).isEqualTo("https://trino-etl.example.com");
+            assertThat(response.routingDestination().backendName()).isEqualTo("trino-etl");
         }
         finally {
             GatewayCookieConfigurationPropertiesProvider.getInstance().initialize(new GatewayCookieConfiguration());
@@ -584,6 +606,7 @@ class TestRoutingTargetHandler
     private static ProxyBackendConfiguration clusterConfiguration(String proxyTo)
     {
         ProxyBackendConfiguration configuration = new ProxyBackendConfiguration();
+        configuration.setName("trino-etl");
         configuration.setProxyTo(proxyTo);
         configuration.setRoutingGroup("etl");
         configuration.setExternalUrl("https://trino-etl.example.com");

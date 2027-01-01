@@ -459,6 +459,7 @@ public class ProxyRequestHandler
         }
         queryDetail.setRoutingGroup(routingDestination.routingGroup());
         queryDetail.setExternalUrl(routingDestination.externalUrl());
+        queryDetail.setBackendName(routingDestination.backendName());
         try {
             queryHistoryManager.submitQueryDetail(queryDetail);
         }

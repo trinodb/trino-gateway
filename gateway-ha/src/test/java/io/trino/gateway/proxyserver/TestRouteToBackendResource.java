@@ -70,7 +70,7 @@ final class TestRouteToBackendResource
         initializeCookieConfiguration();
         ProxyHandlerStats proxyHandlerStats = new ProxyHandlerStats();
         RecordingProxyRequestHandler proxyRequestHandler = new RecordingProxyRequestHandler();
-        RoutingDestination destination = new RoutingDestination("adhoc", "cluster-a", URI.create("https://cluster-a.example/v1/statement"), "https://cluster-a.example");
+        RoutingDestination destination = new RoutingDestination("adhoc", "cluster-a", URI.create("https://cluster-a.example/v1/statement"), "https://cluster-a.example", "cluster-a");
         FixedRoutingTargetHandler routingTargetHandler = new FixedRoutingTargetHandler(destination);
         AsyncResponse asyncResponse = new TestingAsyncResponse();
 
@@ -111,7 +111,7 @@ final class TestRouteToBackendResource
         initializeCookieConfiguration();
         ProxyHandlerStats proxyHandlerStats = new ProxyHandlerStats();
         RecordingProxyRequestHandler proxyRequestHandler = new RecordingProxyRequestHandler();
-        RoutingDestination destination = new RoutingDestination("adhoc", "cluster-a", URI.create("https://cluster-a.example/v1/statement"), "https://cluster-a.example");
+        RoutingDestination destination = new RoutingDestination("adhoc", "cluster-a", URI.create("https://cluster-a.example/v1/statement"), "https://cluster-a.example", "cluster-a");
         FixedRoutingTargetHandler routingTargetHandler = new FixedRoutingTargetHandler(destination);
         AsyncResponse asyncResponse = new TestingAsyncResponse();
 
