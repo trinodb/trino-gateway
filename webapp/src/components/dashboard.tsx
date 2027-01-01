@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import Locale from "../locales";
 import styles from './dashboard.module.scss';
 import * as echarts from "echarts";
@@ -11,20 +11,34 @@ import { useNavigate } from "react-router-dom";
 import { hasPagePermission, routersMapper } from "../router";
 import { useAccessStore } from "../store";
 import { formatZonedDateTime, formatZonedTimestamp } from "../utils/time";
+import { AutoReloadSelector } from "./auto-reload";
 import { TimezoneContext } from "./TimezoneContext";
+import { useAutoReload } from "./use-auto-reload";
+
+const AUTO_RELOAD_STORAGE_KEY = 'gateway-dashboard-auto-reload';
 
 export function Dashboard() {
   const access = useAccessStore();
   const navigate = useNavigate();
   const timezone = useContext(TimezoneContext).timezone;
   const [distributionDetail, setDistributionDetail] = useState<DistributionDetail>();
+  const requestSequenceRef = useRef(0);
 
-  useEffect(() => {
-    distributionApi({})
+  const loadDistribution = useCallback(() => {
+    const requestSequence = ++requestSequenceRef.current;
+    return distributionApi({})
       .then(data => {
-        setDistributionDetail(data);
+        if (requestSequence === requestSequenceRef.current) {
+          setDistributionDetail(data);
+        }
       }).catch(() => { });
   }, []);
+
+  const { intervalMilliseconds, updateIntervalMilliseconds } = useAutoReload(AUTO_RELOAD_STORAGE_KEY, loadDistribution);
+
+  useEffect(() => {
+    loadDistribution();
+  }, [loadDistribution]);
 
   const data = [
     {
@@ -104,7 +118,18 @@ export function Dashboard() {
       <div style={{ width: '100%' }}>
         <Row gutter={[16, 16]}>
           <Col span={24}>
-            <Card title={Locale.Dashboard.Summary} bordered={false} className={styles.card}>
+            <Card
+              title={Locale.Dashboard.Summary}
+              bordered={false}
+              className={styles.card}
+              headerExtraContent={
+                <AutoReloadSelector
+                  intervalMilliseconds={intervalMilliseconds}
+                  onChange={updateIntervalMilliseconds}
+                  onRefresh={loadDistribution}
+                />
+              }
+            >
               <Descriptions data={data} row size="large" className={styles.description} />
             </Card>
           </Col>
@@ -147,11 +172,21 @@ function LineChart(props: {
   data: Record<string, LineChartData[]>,
   timeZone: string
 }) {
-  const chartRef = useRef(null);
+  const chartRef = useRef<HTMLDivElement>(null);
   const legendColor = useLegendColor();
 
   useEffect(() => {
-    const chartInstance = echarts.init(chartRef.current);
+    const container = chartRef.current;
+    return () => {
+      if (container) {
+        echarts.getInstanceByDom(container)?.dispose();
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!chartRef.current) return;
+    const chartInstance = echarts.getInstanceByDom(chartRef.current) ?? echarts.init(chartRef.current);
 
     const displayData: Record<string, LineChartData[]> = Object.fromEntries(
       Object.entries(props.data).map(([name, series]) => [
@@ -209,7 +244,7 @@ function LineChart(props: {
     }
     // eslint-disable-next-line @typescript-eslint/ban-ts-comment
     // @ts-ignore
-    chartInstance.setOption(option);
+    chartInstance.setOption(option, { replaceMerge: ['series'] });
   }, [props.data, props.timeZone, legendColor]);
 
   return (
@@ -222,11 +257,21 @@ function LineChart(props: {
 function DistributionChart(props: {
   data: DistributionChartData[]
 }) {
-  const chartRef = useRef(null);
+  const chartRef = useRef<HTMLDivElement>(null);
   const legendColor = useLegendColor();
 
   useEffect(() => {
-    const chartInstance = echarts.init(chartRef.current);
+    const container = chartRef.current;
+    return () => {
+      if (container) {
+        echarts.getInstanceByDom(container)?.dispose();
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!chartRef.current) return;
+    const chartInstance = echarts.getInstanceByDom(chartRef.current) ?? echarts.init(chartRef.current);
     const option = {
       tooltip: {
         trigger: 'item'
@@ -269,7 +314,7 @@ function DistributionChart(props: {
     };
     // eslint-disable-next-line @typescript-eslint/ban-ts-comment
     // @ts-ignore
-    chartInstance.setOption(option);
+    chartInstance.setOption(option, { replaceMerge: ['series'] });
   }, [props.data, legendColor]);
 
   return (

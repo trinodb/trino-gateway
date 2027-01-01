@@ -34,7 +34,10 @@ record the user that the cluster accepted.
 ## Cluster UI - add and modify cluster information
 
 The cluster page is used to configure Trino Gateway for multiple Trino clusters.
-Existing cluster information can also be modified using the edit button.
+Existing cluster information can also be modified using the edit button. Both the
+Cluster and Dashboard pages provide an **Auto-reload** selector (`Off`, `1s`,
+`5s`, `30s`, `1m`, `5m`) and a manual refresh button to periodically refresh
+cluster status, running and queued query counts, and query distribution metrics.
 
 ![trino.gateway.io/entity](./assets/trinogateway_cluster_page.png)
 

@@ -47,4 +47,44 @@ test.describe('dashboard', () => {
 
     await expect(page).toHaveURL(/#\/cluster$/)
   })
+
+  test('auto-reloads summary query counts on the selected interval', async ({ page }) => {
+    await login(page)
+    const summary = page.locator('.semi-descriptions')
+    await expect(summary).toContainText('QPH120')
+
+    let pollCount = 0
+    await page.route('**/webapp/getDistribution', async (route) => {
+      pollCount++
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          code: 200,
+          msg: 'Successful.',
+          data: {
+            totalBackendCount: 2,
+            offlineBackendCount: 1,
+            onlineBackendCount: 1,
+            healthyBackendCount: 1,
+            unhealthyBackendCount: 1,
+            totalQueryCount: 200 + pollCount,
+            averageQueryCountMinute: 3.5,
+            averageQueryCountSecond: 0.06,
+            startTime: '2026-01-15T08:30:00Z',
+            distributionChart: [],
+            lineChart: {},
+          },
+        }),
+      })
+    })
+
+    await page.locator('.semi-card-header .semi-select').click()
+    await page.getByRole('option', { name: '1s' }).click()
+
+    await expect.poll(() => pollCount, { timeout: 5000 }).toBeGreaterThanOrEqual(2)
+    await expect(summary).toContainText(`QPH${200 + pollCount}`)
+    const storedInterval = await page.evaluate(() => localStorage.getItem('gateway-dashboard-auto-reload'))
+    expect(storedInterval).toBe('1000')
+  })
 })

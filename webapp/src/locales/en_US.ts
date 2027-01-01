@@ -80,6 +80,8 @@ const en_US = {
     DeleteTitle: "Are you sure you want to delete?",
     DeleteContent: "Once deleted, it cannot be recovered",
     Query: "Query",
+    AutoReload: "Auto-reload",
+    RefreshNow: "Refresh now",
   },
   Cluster: {
       Create: "Cluster created successfully",
